@@ -427,9 +427,15 @@ def test_side_by_side_the_report_is_the_same(calls):
     found = build_report(state, targets, queries, cancel=Control(), known=known, runner=runner,
                          progress=partials.append)
     assert found == alone == partials[-1] and not found.partial
-    assert sorted(map(str, calls)) == asked and len(runner.began) == len(calls)
+    # "Any target" may also start: a worker that frees up starts the next task waiting before this thread
+    # has read the hands' values whose bounds meet, and cancels it.
+    combined = combine(targets).name
+    assert [c for c in sorted(map(str, calls)) if combined not in c] == [c for c in asked if combined not in c]
+    hands = [t for _, t in runner.began if getattr(t.row, "name", None) != combined]
+    assert len(hands) == len([c for c in calls if c[0] != combined])
+    began = len(runner.began)
     assert build_report(state, targets, queries, cancel=Control(), known=known, runner=runner) == alone
-    assert len(runner.began) == len(calls)  # nothing again
+    assert len(runner.began) == began  # nothing again
 
 
 def test_side_by_side_every_quick_try_then_the_estimates_then_the_exact_tries(monkeypatch):
