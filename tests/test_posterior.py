@@ -818,6 +818,80 @@ def test_estimates_from_deals_drawing_hands_hold_the_exact_odds(monkeypatch, see
     assert drawn
 
 
+@pytest.mark.parametrize("seed, blind, kw", [(seed, None, {}) for seed in range(4)] + [
+    (6, "The Mark", {}),
+    (7, "The Hook", {"discards_left": 0, "hands_left": 2}),
+    (8, "Cerulean Bell", {}),
+    (9, None, {"discards_left": 0, "hands_left": 2, "dna_copies": 2}),
+])
+def test_estimates_from_shared_deals_hold_the_exact_odds(seed, blind, kw):
+    """Many discards estimated from the same deals (engine.SharedDeals): each one's range holds its exact odds,
+    under the bosses too. Those it doesn't cover are those the evidence says nothing about, and DNA's copies."""
+    rng = random.Random(200 + seed)
+    while True:  # The Mark only flips face cards
+        case = random_case(rng, ranks=range(9, 14) if blind == "The Mark" else range(7, 12), latent=(2, 3),
+                           down_discarded=seed % 3 == 2, blind=blind, **kw)
+        if blind != "The Mark" or all(engine.flipped_by_mark(case.cards[n]) for n in case.down):
+            break
+    if blind == "The Mark":
+        case.marked = set(case.down)
+    state = case.state()
+    n = len(case.hand)
+    discards = [list(d) for k in range(3) for d in itertools.combinations(range(n), k)]
+    for target in TARGETS:
+        shared = engine.shared_discards(state, target, discards)
+        assert all(not evidence._says_nothing_here(state, discards[j]) for j in shared.covers)
+        found = shared.run(range(len(discards)), None, 60)
+        assert found.keys() == shared.covers and found
+        for j, estimate in found.items():
+            exact = evaluate_discard(state, target, discards[j]).probability
+            assert estimate.samples >= 64
+            assert estimate.low <= exact <= estimate.high, (target.name, discards[j])
+    for query in QUERIES:
+        shared = engine.shared_cards(state, query, discards)
+        for j, estimate in shared.run(range(len(discards)), None, 60).items():
+            assert estimate.low <= evaluate_cards(state, query, discards[j]).probability <= estimate.high, query.text
+
+
+def test_shared_deals_share_their_odds():
+    """A deal's odds are worked out once for every discard alike in what's kept and gone, so there are far fewer
+    evaluations than deals scored; asked again about fewer, it draws more deals, and the estimates are seeded."""
+    rng = random.Random(3)
+    case = random_case(rng, latent=(3, 3))
+    state = case.state()
+    discards = [list(d) for k in range(4) for d in itertools.combinations(range(len(case.hand)), k)]
+    target = TARGETS[0]
+    shared = engine.shared_discards(state, target, discards)
+    first = shared.run(range(len(discards)), None, 0.5)
+    scored = sum(e.samples for e in first.values())
+    assert shared.evaluations < scored / 10
+    some = sorted(first)[:3]
+    again = shared.run(some, None, 0.5)
+    assert all(again[j].samples > first[j].samples for j in some)
+    assert engine.shared_discards(state, target, discards).run(range(len(discards)), None, 0.5) == first
+
+
+def test_shared_deals_give_up_once_a_deal_is_slow(monkeypatch):
+    """Once a deal's exact odds take too long, the others' would be as slow: no discard is shared any more, so
+    each is estimated alone (from final hands)."""
+    exact = discarding._evaluate_discard
+    slow_one = [3]
+
+    def slow(state, target, discard, cancel, *args):
+        if isinstance(cancel, sampling._Until) and discard == slow_one:
+            raise Cancelled
+        return exact(state, target, discard, cancel, *args)
+    monkeypatch.setattr(sampling, "_evaluate_discard", slow)
+    rng = random.Random(4)
+    case = random_case(rng, latent=(3, 3))
+    state = case.state()
+    discards = [[], [0], [3], [0, 3]]
+    shared = engine.shared_discards(state, TARGETS[0], discards)
+    assert 2 in shared.covers
+    assert shared.run(range(4), None, 1) == {} and not shared.covers
+    assert shared.run(range(4), None, 1) == {}
+
+
 def test_estimates_share_one_sampler_of_deals(monkeypatch):
     """Every value estimated for a state draws from one sampler of deals, built once (it can take a second), and
     the estimates are the same as with a sampler built for each. A sampler built answers `usable` too."""

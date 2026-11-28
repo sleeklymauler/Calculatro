@@ -41,12 +41,15 @@ from .engine import (
     Estimate,
     Reuse,
     Session,
+    SharedDeals,
     can_miss,
     estimate_cards,
     estimate_discard,
     evaluate_cards,
     evaluate_discard,
     rules_after,
+    shared_cards,
+    shared_discards,
     with_usable_evidence,
 )
 from .hands import ClassKey, Target, bell_matters, card_key, get_target, relabelling
@@ -84,9 +87,10 @@ class Progress:
     estimated_best: each choice of how many cards to discard from each group
     (`choices`, None keeping the hand) and a discard for it, bounds on its
     odds that are certain (`lows`, `highs`), its exact odds where they're
-    known (`exact`), the choices certainly not the best (`out`), and how to
+    known (`exact`), the choices certainly not the best (`out`), how to
     estimate a choice's odds in about so many seconds (`estimate`; exact
-    where they're quick)."""
+    where they're quick), and how to estimate many from the same deals of the
+    face-down cards the hand's sorts tell about (`shared`, engine.SharedDeals)."""
 
     def __init__(self) -> None:
         self.state: GameState | None = None
@@ -99,13 +103,15 @@ class Progress:
         self.exact: dict[int, Fraction] = {}
         self.out: set[int] = set()
         self.estimate: Estimator | None = None
+        self.shared: Callable[[list[list[int]]], SharedDeals] | None = None
 
     def start(self, state: GameState, groups: list[list[int]], forced: int | None,
-              choices: list[tuple[int, ...] | None], estimate: Estimator) -> None:
+              choices: list[tuple[int, ...] | None], estimate: Estimator,
+              shared: Callable[[list[list[int]]], SharedDeals] | None = None) -> None:
         self.state, self.groups, self.forced, self.choices = state, groups, forced, choices
         self.discards = [_representative(groups, counts, forced) for counts in choices]
         self.lows, self.highs = [Fraction(0)] * len(choices), [Fraction(1)] * len(choices)
-        self.estimate = estimate
+        self.estimate, self.shared = estimate, shared
 
 
 def best_discards(state: GameState, target: Target, cancel: Event | None = None,
@@ -147,7 +153,8 @@ def best_discards(state: GameState, target: Target, cancel: Event | None = None,
     if budget >= 0:
         choices += [c for c in _counts([len(g) for g in groups], budget) if forced is not None or any(c)]
     progress = progress or Progress()
-    progress.start(state, groups, forced, choices, _estimator(state, target, session))
+    progress.start(state, groups, forced, choices, _estimator(state, target, session),
+                   _sharer(state, target, session))
     discards = progress.discards
     # The odds of any of several hands are at least each one's and at most
     # their sum (or 1), and each hand alone is much quicker to work out than
@@ -211,7 +218,8 @@ def best_card_discards(state: GameState, query: CardQuery, cancel: Event | None 
         choices += [c for c in _counts([len(g) for g in group_list], budget) if forced is not None or any(c)]
 
     progress = progress or Progress()
-    progress.start(state, group_list, forced, choices, _estimator(state, query, session))
+    progress.start(state, group_list, forced, choices, _estimator(state, query, session),
+                   _sharer(state, query, session))
     best: Fraction | None = None
     winners: list[tuple[int, ...] | None] = []
     for j, counts in enumerate(choices):
@@ -249,6 +257,13 @@ def _estimator(state: GameState, row: Target | CardQuery, session: Session) -> E
         found = estimate_cards(state, row, discard, cancel, seconds, session)
         return found if found is not None else evaluate_cards(state, row, discard, cancel, session).probability
     return estimate
+
+
+def _sharer(state: GameState, row: Target | CardQuery, session: Session) -> Callable[[list[list[int]]], SharedDeals]:
+    """`Progress.shared` for a search of `row`'s best discards."""
+    if isinstance(row, Target):
+        return lambda discards: shared_discards(state, row, discards, session)
+    return lambda discards: shared_cards(state, row, discards, session)
 
 
 # --- A search in steps, for one spread over worker processes (spread.py) ---------------------------------
@@ -324,7 +339,8 @@ def estimated_from(state: GameState, row: Target | CardQuery, laid: Plan, lows: 
     session = session or Session()
     state = with_usable_evidence(state, cancel, session)
     progress = Progress()
-    progress.start(state, laid.groups, laid.forced, laid.choices, _estimator(state, row, session))
+    progress.start(state, laid.groups, laid.forced, laid.choices, _estimator(state, row, session),
+                   _sharer(state, row, session))
     progress.lows, progress.highs, progress.exact, progress.out = list(lows), list(highs), dict(exact), set(out)
     return estimated_best(progress, cancel, seconds)
 
@@ -344,6 +360,9 @@ def estimated_best(progress: Progress, cancel: Event | None = None, seconds: flo
     half of those estimated with the highest upper bounds (those known
     exactly cost nothing to keep), so each round takes about as long,
     until one is left or the next round wouldn't fit in about `seconds`.
+    Those `Progress.shared` covers (where the hand's sorts tell about
+    face-down cards) are estimated together in each round, from the same
+    deals, in the time they'd have had between them.
     The best is the one with the highest likely lower bound (or exact odds),
     so that one estimated from a few lucky samples can't win; with every
     option alike in the cards it throws away (and those of choices tied with
@@ -363,9 +382,13 @@ def estimated_best(progress: Progress, cancel: Event | None = None, seconds: flo
     open_ = [j for j in range(len(progress.choices)) if j not in progress.out and highs[j] >= floor]
     draws, guessed = False, False
     per = min(FIRST_SHARE, seconds / 8 / max(1, len(open_)))
+    shared = progress.shared(progress.discards) if progress.shared is not None else None
     while True:
-        for j in [j for j in open_ if j not in exact]:
-            found = estimate(progress.discards[j], cancel, per)
+        todo = [j for j in open_ if j not in exact]
+        covered = [j for j in todo if j in shared.covers] if shared is not None else []
+        both = shared.run(covered, cancel, per * len(covered)) if covered else {}
+        for j in todo:
+            found = both.get(j) or estimate(progress.discards[j], cancel, per)
             if isinstance(found, Fraction):
                 exact[j] = means[j] = found
                 ranges[j] = found, found

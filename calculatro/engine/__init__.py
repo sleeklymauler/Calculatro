@@ -31,7 +31,7 @@ from .evidence import (
     usable,
     with_usable_evidence,
 )
-from .sampling import Estimate, can_miss, estimate_cards, estimate_discard
+from .sampling import Estimate, SharedDeals, can_miss, estimate_cards, estimate_discard, shared_cards, shared_discards
 
 __all__ = [
     "Cancelled",
@@ -39,6 +39,7 @@ __all__ = [
     "Estimate",
     "Reuse",
     "Session",
+    "SharedDeals",
     "can_miss",
     "clear_caches",
     "count_probability",
@@ -55,6 +56,8 @@ __all__ = [
     "posterior",
     "probability",
     "rules_after",
+    "shared_cards",
+    "shared_discards",
     "usable",
     "with_usable_evidence",
 ]

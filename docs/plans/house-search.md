@@ -2,7 +2,7 @@
 
 Ideas for making the best-discard search fast when the hand's sorts tell about many face-down cards, as on
 The House's first hand, or most of a hand after its first discard ([Partly face-down
-hands](#partly-face-down-hands)). Ideas 1 and 2 are built (2026-11-28, [Done](#done)); 3 to 5 aren't yet.
+hands](#partly-face-down-hands)). Ideas 1 to 3 are built (2026-11-28, [Done](#done)); 4 and 5 aren't yet.
 The numbers in the ideas are from prototypes measured on 2026-11-27 and 28, which aren't in the repo.
 
 The case is the benchmark scenario "Best discard: The House (all face-down), sorted by rank", Flush, no jokers
@@ -130,6 +130,36 @@ ways), since each discard keeps different cards of a deal, so it ranks discards 
 winner. That's what it's for: idea 4, and the targets idea 1 can't help (Straight, Straight Flush, Four
 Fingers + Shortcut, sorted both ways).
 
+Built as `engine.SharedDeals` (`shared_discards`, `shared_cards`), which `search.estimated_best` uses for
+every choice it covers (`Progress.shared`): each round draws deals for the choices still open, in the time
+they'd have had between them, and later rounds draw more for fewer. A deal's odds are kept by
+`evidence._shared_key`, up to relabelling ranks where `_relabel` allows it, as idea 2's branches are. Once
+a deal takes over 1/`DEAL_SHARE` of the first round's time (at least `DEAL_SLOW`, 5 ms), every choice is
+estimated alone, as `_estimate` gives up exact deals, so Four Fingers + Shortcut still makes final hands.
+(Dropping only the slow choice cost "2 face-down, sorted both ways", Straight Flush with Four Fingers +
+Shortcut, 24.5 points: 205 of 219 choices were slow, the first round's time went on finding that out,
+and the 14 left had too few deals, whose wide ranges crowded out the best.) Those the evidence says
+nothing about, and DNA's copies, are estimated alone too. Given up as soon as it has its choices, with 5 s for the estimates (on
+2026-11-28, against each choice's own deals):
+
+| Search | Shared deals | Each choice's own |
+|---|---|---|
+| The House, sorted by rank, Flush | 7.70% in 3.2 s (best 7.78%) | 7.13% in 4.7 s |
+| The House, sorted by rank, Full House | 11.14% in 1.3 s, the best | 11.02% in 4.8 s |
+| The House, sorted by rank, Pair | 93.41% in 1.2 s (best 93.49%) | 93.49% in 4.6 s, the best |
+| The House, sorted by rank, Two Pair | 54.07% in 1.3 s, the best | 54.07% in 4.6 s, the best |
+| After its first discard, Flush | 14.42% in 3.0 s, the best | 14.42% in 4.6 s, the best |
+| After its first discard, Full House | 12.71% in 1.5 s, the best | 12.71% in 4.7 s, the best |
+| After its first discard, Pair | 94.80% in 0.8 s, the best | 94.80% in 4.9 s, the best |
+| After its first discard, Two Pair | 55.26% in 1.0 s, the best | 53.72% in 4.4 s |
+| The House, sorted by rank, Straight | 17.19% in 4.8 s | 17.03% in 4.7 s |
+| After its first discard, Straight | 45.83% in 1.5 s | 45.83% in 1.5 s |
+
+(The odds are the exact odds of the discard each picked. Straight's best isn't known: its exact search takes
+over 5 minutes.) Flush's first round gets about 80 deals of 218 choices, so half are dropped on little; the
+shared ones still finish well inside the 5 s. Giving the first round a quarter of the time instead didn't
+pick better (Full House's first hand 11.02%, the rest the same).
+
 ### 4. Work the choices out in a better order
 
 For a single target every choice's upper bound is 1, so `best_discards` takes them in the order `_counts`
@@ -224,3 +254,4 @@ discarded face down), then the hand sorted again, K♦ Q♣ J♥ 9♠ 8♥ 7♥ 
   branches and Full House's 322, against the prototypes' 4,950 and 337. Python's own allocations peaked at about
   0.4 GB for the Flush searches (`tracemalloc`). Straight and Straight Flush have no symmetry to merge by:
   they're for ideas 3 to 5.
+- Idea 3 (2026-11-28): see [its section](#3-estimate-every-discard-from-the-same-deals).

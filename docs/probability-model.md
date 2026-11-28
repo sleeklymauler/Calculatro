@@ -292,7 +292,13 @@ best are those whose upper bound reaches the highest lower bound or exact odds f
 estimated as a value is ([Approximations](#approximations), kept within its bounds), in rounds that
 give each choice twice the time of the round before, starting at 20 ms at most, and drop those whose
 likely range falls below another's, then all but the half of the estimated ones with the highest upper
-bounds, until one is left or the next round wouldn't fit. The answer is the one with the highest
+bounds, until one is left or the next round wouldn't fit. Where the hand's sorts tell about face-down
+cards, the choices are estimated together instead, from the same deals of those cards
+(`engine.SharedDeals`): each deal is scored for every choice, and a deal's exact odds are worked out
+once for all the choices alike in what they keep and throw away of it (`evidence._shared_key`, up to
+relabelling ranks where the target allows it), so each round draws far more deals than each choice
+would alone, and the choices are compared on the same ones. Once a deal is slow to work out (Four Fingers +
+Shortcut), every choice is estimated alone, and so is one the evidence says nothing about. The answer is the one with the highest
 likely lower bound (or exact odds), so that one estimated from a few lucky samples can't win, with
 its options, and marked as from estimates (`Search.estimated`: the best's likely range). It isn't certainly the best, though in the benchmark
 scenarios it nearly always is (`benchmark.py --estimates`). If every choice it looked at turned out

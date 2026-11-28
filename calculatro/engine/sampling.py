@@ -20,13 +20,15 @@ from time import monotonic
 
 from ..cards import CardQuery
 from ..hands import ClassKey, Target, card_key
+from ..posterior import Branch, Deals
 from ..rules import Rules
 from ..state import Card, GameState
-from .counting import Cancelled, _checker, _target_test, flipped_by_mark
+from .counting import Cancelled, Reuse, _checker, _target_test, flipped_by_mark
 from .discarding import (
     _bell_for,
     _counts_towards,
     _discard,
+    _dna_copies,
     _evaluate_cards,
     _evaluate_discard,
     _finals,
@@ -40,9 +42,11 @@ from .evidence import (
     _labels,
     _own,
     _posterior_for,
+    _relabel,
     _resolved,
     _resolver,
     _says_nothing_here,
+    _shared_key,
 )
 
 
@@ -85,18 +89,13 @@ def _sampled(sample: Callable[[], float], check: Callable[[], None], seconds: fl
     certain."""
     deadline = monotonic() + seconds
     n, total, squares = 0, 0.0, 0.0
-
-    def margin() -> float:
-        m, s, q = n + 2, total + 1, squares + 1
-        return MARGIN * sqrt(max(0.0, q - s * s / m) / (m - 1) / m)
-
     while True:
         check()
         p = sample()
         n, total, squares = n + 1, total + p, squares + p * p
-        if n >= most or (n >= 64 and margin() <= ESTIMATE_CLOSE) or monotonic() >= deadline:
+        if n >= most or (n >= 64 and _margin(n, total, squares) <= ESTIMATE_CLOSE) or monotonic() >= deadline:
             break
-    mean, spread = total / n, margin()
+    mean, spread = total / n, _margin(n, total, squares)
     return Estimate(mean, max(0.0, mean - spread), min(1.0, mean + spread), n, draws)
 
 
@@ -186,6 +185,140 @@ def _estimate(state: GameState, discard: list[int], classes: Callable[[Card], ob
         return float(slow[key](rng))
     left = max(seconds / 4, seconds - (monotonic() - start))
     return _sampled(sample, check, left, ESTIMATE_SAMPLES if hands is None else DRAW_SAMPLES)
+
+
+
+SHARED_SAMPLES = 1 << 16  # most deals SharedDeals draws for a discard: they're cheap once their odds are kept
+
+
+
+DEAL_SLOW = 0.005  # the fewest seconds SharedDeals gives a deal's exact odds
+
+
+
+class SharedDeals:
+    """Estimates of many discards' odds from the same deals of the face-down cards the hand's sorts tell
+    about (docs/plans/house-search.md, idea 3): each deal drawn is scored for every discard asked about, and
+    a deal's exact odds for a discard are kept by what they depend on (evidence._shared_key), so discards and
+    deals alike in what's kept and gone share one evaluation. A discard's estimate is as _estimate's, from
+    the deals drawn while it was asked about, but each costs far less than its own would, and since the
+    discards are scored on the same deals, they're told apart better.
+
+    `covers` has the discards this can estimate: those whose odds use the evidence (not _says_nothing_here),
+    bar those DNA copies, whose odds see the card played. Once a deal takes over 1/DEAL_SHARE of the first
+    run's time (or DEAL_SLOW), the others' would be as slow, as _estimate finds, and it covers none:
+    each discard's own estimate then makes final hands. `run` asks about some discards for about so many seconds,
+    drawing more deals than before, and can be called again for fewer. Seeded, so the same calls give the
+    same estimates unless the time runs out first. Raises Cancelled soon after `cancel` is set."""
+
+    def __init__(self, state: GameState, discards: list[list[int]],
+                 key_of: Callable[[list[int]], Callable[[Branch, tuple], tuple]],
+                 odds: Callable[[GameState, list[int], Event | _Until | None, Reuse], Fraction], session: Session):
+        self.state, self.discards, self.odds = state, discards, odds
+        self.session = session
+        self.covers: set[int] = set()
+        self.keys: dict[int, Callable[[Branch, tuple], tuple]] = {}
+        self.deals: Deals | None = None
+        if any(o.latent for o in state.observed):
+            for j, discard in enumerate(discards):
+                if not _says_nothing_here(state, discard) and not _dna_copies(state, discard):
+                    self.covers.add(j)
+                    self.keys[j] = key_of(discard)
+        self.rng = Random(0)
+        self.reuse = Reuse(state.hand)
+        self.seen: dict[tuple, float] = {}
+        self.stats: dict[int, list[float]] = {}  # each discard's deals, sum and sum of squares
+        self.evaluations = 0
+        self.resolve: Callable[[Branch], GameState] | None = None
+        self.cap: float | None = None  # the most seconds a deal's exact odds may take, set by the first run
+
+    def run(self, which: Iterable[int], cancel: Event | None, seconds: float) -> dict[int, Estimate]:
+        """Estimates of the discards `which` (those this covers), from deals drawn in about `seconds`."""
+        start = monotonic()
+        which = [j for j in which if j in self.covers]
+        if not which:
+            return {}
+        check = _checker(cancel)
+        if self.deals is None:
+            self.deals = _deals_for(self.state, (), check, self.session)
+            if self.deals is None:
+                self.covers.clear()
+                return {}
+            self.resolve = _resolver(self.state)
+        deadline = monotonic() + max(seconds / 4, seconds - (monotonic() - start))
+        if self.cap is None:
+            self.cap = max(DEAL_SLOW, seconds / DEAL_SHARE)
+        cap = self.cap
+        for j in which:
+            self.stats.setdefault(j, [0, 0.0, 0.0])
+        while which:
+            branch = self.deals.draw(self.rng)
+            resolved = None
+            for j in list(which):
+                check()
+                key = self.keys[j](branch, ())
+                p = self.seen.get(key)
+                if p is None:
+                    if resolved is None:
+                        resolved = self.resolve(branch)
+                    try:
+                        p = float(self.odds(resolved, self.discards[j], _Until(cancel, monotonic() + cap),
+                                            self.reuse))
+                    except Cancelled:
+                        check()  # the estimate itself cancelled
+                        # Too slow to share, and the others' would be as slow (Four Fingers + Shortcut): each
+                        # discard's own estimate makes final hands.
+                        self.covers.clear()
+                        return {}
+                    self.seen[key] = p
+                    self.evaluations += 1
+                s = self.stats[j]
+                s[0] += 1
+                s[1] += p
+                s[2] += p * p
+            if monotonic() >= deadline or all(self.stats[j][0] >= SHARED_SAMPLES for j in which):
+                break
+            if all(self.stats[j][0] >= 64 and _margin(*self.stats[j]) <= ESTIMATE_CLOSE for j in which):
+                break
+        out = {}
+        for j in which:
+            n, total, squares = self.stats[j]
+            mean, spread = total / n, _margin(n, total, squares)
+            out[j] = Estimate(mean, max(0.0, mean - spread), min(1.0, mean + spread), int(n))
+        return out
+
+
+def _margin(n: float, total: float, squares: float) -> float:
+    """MARGIN standard errors of the mean of `n` values with that sum and sum of squares, counting a value of 0
+    and one of 1 besides them, as _sampled does."""
+    m, s, q = n + 2, total + 1, squares + 1
+    return MARGIN * sqrt(max(0.0, q - s * s / m) / (m - 1) / m)
+
+
+def shared_discards(state: GameState, target: Target, discards: list[list[int]],
+                    session: Session | None = None) -> SharedDeals:
+    """SharedDeals for estimating `discards`' odds of `target` (estimate_discard's)."""
+    def odds(resolved: GameState, discard: list[int], until: Event | _Until | None, reuse: Reuse) -> Fraction:
+        return _evaluate_discard(resolved, target, discard, until, reuse).probability
+
+    test = _counts_towards(target, state)
+
+    def key_of(discard: list[int]) -> Callable[[Branch, tuple], tuple]:
+        # Up to relabelling ranks (or suits) where the target allows it, as the exact odds share branches.
+        return _shared_key(state, discard, _rule_classes(state, discard, test), target,
+                           _relabel(state, discard, target, None))
+    return SharedDeals(state, discards, key_of, odds, _own(session))
+
+
+def shared_cards(state: GameState, query: CardQuery, discards: list[list[int]],
+                 session: Session | None = None) -> SharedDeals:
+    """SharedDeals for estimating `discards`' odds of meeting `query` (estimate_cards')."""
+    def odds(resolved: GameState, discard: list[int], until: Event | _Until | None, reuse: Reuse) -> Fraction:
+        return _evaluate_cards(resolved, query, discard).probability
+
+    def key_of(discard: list[int]) -> Callable[[Branch, tuple], tuple]:
+        return _shared_key(state, discard, _rule_classes(state, discard, query.filter.test), ("query", id(query)))
+    return SharedDeals(state, discards, key_of, odds, _own(session))
 
 
 

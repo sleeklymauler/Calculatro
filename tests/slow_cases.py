@@ -41,6 +41,9 @@ SLOW: dict[str, tuple[str, str]] = {
         "standard | Best discard: The House (all face-down), sorted by rank | Flush | No jokers")),
     "search given up, sorted": ("search given up", (
         "standard | Best discard: 8 cards, 2 face-down, sorted by rank | Straight Flush | Four Fingers + Shortcut")),
+    # Every discard estimated from the same deals (engine.SharedDeals).
+    "search given up, The House, sorted": ("search given up", (
+        "standard | Best discard: The House (all face-down), sorted by rank | Flush | No jokers")),
     # Card queries, over The House's first hand sorted both ways.
     "card odds, sorted both ways": ("card odds", "2+ face cards"),
     "card search, sorted both ways": ("card search", "2+ face cards"),

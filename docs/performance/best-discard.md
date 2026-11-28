@@ -201,7 +201,11 @@ that could still be best (`search.estimated_best`, in about 5 s), marked: see
 [probability-model.md](../probability-model.md#best-discard).
 `benchmark.py --estimates -k "Best discard"` gives each scenario's search up as
 soon as it has its choices, the worst case, and says how far below the best
-its discard is: on 2026-11-11, 100 of the 107 scenarios found the best discard, and the rest were at most 0.32 points below it (0.01 on average), each in at most 5 s.
+its discard is: on 2026-11-28, 107 of the 113 scenarios found the best discard, and the rest were at most
+0.47 points below it (0.01 on average), each in at most 5 s; 104, and 0.68 at most, before the choices of a
+hand whose sorts tell about face-down cards were estimated from the same deals (`engine.SharedDeals`, see
+[the plan](../plans/house-search.md#3-estimate-every-discard-from-the-same-deals)). Which scenarios miss
+varies a little from run to run, as the estimates stop at a deadline.
 
 With "Cores used" above 1 the choices' odds are worked out side by side in
 worker processes ([architecture.md](../architecture.md#worker-processes)),
