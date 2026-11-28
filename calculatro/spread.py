@@ -8,6 +8,7 @@ odds already found, which doesn't depend on the order they're found in.
 """
 
 import itertools
+import math
 import queue
 import time
 from fractions import Fraction
@@ -91,8 +92,7 @@ class _Spread:
         """The next task to finish: what it was for, and its result, or MEMORY if it was stopped for that with
         others beside it (it's to be started again). Raises _GivenUp at a limit, and what the task raised."""
         while True:
-            if self.deadline is None and (self.first.started is not None or self.first.done()):
-                self.deadline = (self.first.started or time.monotonic()) + self.limits.search
+            self.set_deadline()
             wait = 0.05 if self.deadline is None else self.deadline - time.monotonic()
             if wait <= 0:
                 raise _GivenUp(TIME)
@@ -100,6 +100,8 @@ class _Spread:
                 future = self.done.get(timeout=wait)
             except queue.Empty:
                 continue
+            if self.deadline is None and self.set_deadline() <= time.monotonic():
+                raise _GivenUp(TIME)  # the first task started and the limit passed while waiting for it
             if future not in self.flying:
                 continue  # dropped
             found = future.result()
@@ -111,6 +113,12 @@ class _Spread:
             self.most -= 1
             self.runner.release(self.number)  # what the workers kept for it is what filled the memory
             return what, MEMORY
+
+    def set_deadline(self) -> float:
+        """The search's deadline, set once its first task has started (or finished); inf until then."""
+        if self.deadline is None and (self.first.started is not None or self.first.done()):
+            self.deadline = (self.first.started or time.monotonic()) + self.limits.search
+        return math.inf if self.deadline is None else self.deadline
 
     def each(self, wanted: dict[object, tasks.Task]) -> dict[object, object]:
         """The results of all of `wanted`'s tasks, `most` side by side."""

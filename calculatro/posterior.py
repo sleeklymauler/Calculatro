@@ -47,11 +47,11 @@ engine can import it. Cancelling is the caller's `check`, which raises.
 """
 
 from bisect import bisect
-from collections.abc import Callable, Collection, Hashable, Sequence
+from collections.abc import Callable, Collection, Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cache
-from itertools import combinations_with_replacement, pairwise
+from itertools import combinations_with_replacement, groupby, pairwise
 from math import comb, factorial, prod
 from random import Random
 
@@ -252,7 +252,8 @@ class _Trace:
 def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard], unseen: Sequence[Card],
            allowed: Callable[[Card], bool], extra: Sequence[ObservedCard] = (), label: Label | None = None,
            check: Callable[[], None] = lambda: None, skip: Collection[int] = (),
-           trace: list[_Trace] | None = None, marked_rest: int = 0) -> Posterior:
+           trace: list[_Trace] | None = None, marked_rest: int = 0,
+           symmetry: Symmetry | None = None) -> Posterior:
     """Every assignment of the latent cards in `observations` to cards of `unseen`
     (the marked ones to cards that `allowed` lets them be), with its weight, the
     assignments that `label` can't tell apart summed into one branch.
@@ -286,10 +287,18 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
     completions, with the same weights.
 
     With a list as `trace`, a _Trace of the sum is added to it (see `deals`).
+
+    Latent cards all in one sort, none alike in print with another card they
+    could be, are summed by walking the unseen cards in its order instead
+    (_walked), which can also merge deals alike up to a `symmetry`.
     """
     s = _setup(observations, observed, unseen, allowed, extra, skip)
     if s is None:
         return Posterior((), Fraction(0))
+    # The face cards left for the marked cards in no sort: weighed by how many the unmarked slots take.
+    rest_weighed = marked_rest > 0 and not all(s.marked)
+    if trace is None and not rest_weighed and (chain := _chain(s)) is not None:
+        return _walked(s, chain, label, check, symmetry)
     if trace is not None:
         trace.append(_Trace(s.cards, s.hand_of, [], {}))
     observations, ids, hand_of, cards, counts, keys = s.observations, s.ids, s.hand_of, s.cards, s.counts, s.keys
@@ -297,8 +306,6 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
     face_up_groups, face_up_factor = s.face_up_groups, s.face_up_factor
     n = len(hand_of)
     candidate_sets = [set(c) for c in candidates]
-    # The face cards left for the marked cards in no sort: weighed by how many the unmarked slots take.
-    rest_weighed = marked_rest > 0 and not all(s.marked)
     faces_left = sum(map(allowed, unseen)) - sum(s.marked)
     takes_face = [[not s.marked[k] and allowed(c) for c in cards] for k in range(n)] if rest_weighed else []
 
@@ -438,6 +445,184 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
             entry[0] += weight
     out = tuple(_branch(hand_of, [cards[v] for v in assigned], Fraction(weight)) for weight, assigned in found.values())
     return Posterior(out, sum((b.weight for b in out), Fraction(0)))
+
+
+def _chain(s: _Setup) -> list[int] | None:
+    """The slots, highest first, if `_walked` can sum them: all in one sort, every sort of the same mode and
+    agreeing with it, none an `extra` card, and no two of the cards they can be alike in print, nor one alike
+    in print with a face-up card in the sorts (none of them tie). None otherwise."""
+    n = len(s.hand_of)
+    if not n or n != len(s.ids) or len({o.mode for o in s.observations}) != 1:
+        return None
+    values = {v for c in s.candidates for v in c}
+    keys = [s.keys[v] for v in values]
+    if any(s.counts[v] != 1 for v in values) or len(set(keys)) != len(keys) or any(
+            k in s.face_up_groups for k in keys):
+        return None
+    whole = next((places for places in s.position if None not in places), None)
+    if whole is None:
+        return None
+    chain = sorted(range(n), key=lambda k: whole[k])
+    step = {k: i for i, k in enumerate(chain)}
+    for places in s.position:
+        on = [step[k] for _, k in sorted((p, k) for k, p in enumerate(places) if p is not None)]
+        if any(a > b for a, b in pairwise(on)):
+            return None
+    return chain
+
+
+def walkable(observations: Sequence[Observation], observed: Sequence[ObservedCard], unseen: Sequence[Card],
+             allowed: Callable[[Card], bool]) -> bool:
+    """Whether `summed` adds up these latent cards by walking the unseen cards in one order (`_walked`)."""
+    s = _setup(observations, observed, unseen, allowed, (), ())
+    return s is not None and _chain(s) is not None
+
+
+@dataclass(frozen=True)
+class Symmetry:
+    """What a caller of `summed` sees of the latent cards up to relabelling their ranks (or suits), for the
+    sum to merge more by: each card's `symbol` (its rank, say), None for one that isn't relabelled; `label`,
+    what's seen of a card as `summed`'s label is, its symbol left out; and each symbol's `context`, all else
+    that's seen of it (the rank's cards kept face up and unseen, say). Two deals the same but for swapping
+    symbols of the same context have to look alike to the caller."""
+    symbol: Callable[[Card], Hashable | None]
+    label: Label
+    context: Mapping[Hashable, Hashable]
+
+
+def _walked(s: _Setup, chain: list[int], label: Label | None, check: Callable[[], None],
+            symmetry: Symmetry | None = None) -> Posterior:
+    """`summed`, for latent cards that `_chain` puts in one order.
+
+    With no two cards alike in print, each assignment of the slots has weight 1, and the sorts allow it if
+    the cards fall in the chain's order, each within its face-up neighbours (its candidates). Each set of
+    cards then fits at most one way, its k-th highest in the chain's k-th slot. So the unseen cards are
+    walked once, highest first, each either passed over or put in the next slot that can take it, and the
+    partial assignments are merged by the slots filled and their labels so far. Nothing else about them
+    matters to what's left: the cards still to come are all below those taken. A step for each card and
+    state, against summed's for each slot, state and card that could come next.
+
+    With a `symmetry` whose symbols each come in one run of the walk (ranks in a sort by rank), a symbol is
+    finished once the walk has passed it, and the labels of its cards are kept with its context, the
+    finished symbols' in a multiset: deals that only differ by swapping finished symbols then merge.
+    """
+    n = len(chain)
+    values = s.value_at[0]
+    walk = sorted({v for c in s.candidates for v in c}, key=lambda v: values[v], reverse=True)
+    at = {v: t for t, v in enumerate(walk)}
+    # The walk's last card each slot can take: a state that hasn't filled it by then is dead.
+    last = [max((at[v] for v in s.candidates[k]), default=-1) for k in chain]
+    symbols: list[Hashable | None] = []
+    if symmetry is not None:
+        symbols = [symmetry.symbol(s.cards[v]) for v in walk]
+        runs = [x for x, _ in groupby(x for x in symbols if x is not None)]
+        if len(runs) == len(set(runs)):
+            label = symmetry.label
+        else:
+            symbols = []
+    # The label of the chain's i-th slot being card v, by v, as a small int (-1 for none).
+    label_ids: dict[Hashable, int] = {}
+    labels: list[dict[int, int]] = []
+    for k in chain:
+        here = {}
+        for v in s.candidates[k]:
+            seen = (k, v) if label is None else label(s.hand_of[k], s.cards[v])
+            here[v] = -1 if seen is None else label_ids.setdefault(seen, len(label_ids))
+        labels.append(here)
+    # What the states have seen, numbered: the labels of cards with no symbol, the finished symbols' contexts
+    # with their cards' labels, and the labels of the open symbol's cards, each a sorted tuple. For each
+    # label, each one's number with that label added (to the open symbol's if the card has one).
+    seens: list[tuple[tuple, tuple, tuple]] = [((), (), ())]
+    numbered: dict[tuple[tuple, tuple, tuple], int] = {seens[0]: 0}
+    more: list[list[dict[int, int]]] = [[{} for _ in label_ids] for _ in range(2)]
+
+    def number(seen: tuple[tuple, tuple, tuple]) -> int:
+        found = numbered.get(seen)
+        if found is None:
+            found = numbered[seen] = len(seens)
+            seens.append(seen)
+        return found
+
+    def plus(sig: int, lab: int, part: int) -> int:
+        plain, finished, open_ = seens[sig]
+        if part:
+            found = number((plain, finished, tuple(sorted((*open_, lab)))))
+        else:
+            found = number((tuple(sorted((*plain, lab))), finished, open_))
+        more[part][lab][sig] = found
+        return found
+
+    # For each number of slots filled, each state: its ways, and a way to it (its cards). A card passed over
+    # leaves every state as it is, so only putting it in a slot is a step.
+    ways: list[dict[int, int]] = [{0: 1}] + [{} for _ in range(n)]
+    picked: list[dict[int, tuple[int, ...]]] = [{0: ()}] + [{} for _ in range(n)]
+    # Contexts numbered, so that the finished symbols sort by number.
+    contexts: dict[Hashable, int] = {}
+
+    def close(context: Hashable) -> None:
+        """Finish the open symbol, of `context`, in every state."""
+        c = contexts.setdefault(context, len(contexts))
+        closed: dict[int, int] = {}
+        for i in range(n + 1):
+            check()
+            merged: dict[int, int] = {}
+            paths: dict[int, tuple[int, ...]] = {}
+            for sig, w in ways[i].items():
+                after = closed.get(sig)
+                if after is None:
+                    plain, finished, open_ = seens[sig]
+                    after = closed[sig] = sig if not open_ else number(
+                        (plain, tuple(sorted((*finished, (c, open_)))), ()))
+                if after in merged:
+                    merged[after] += w
+                else:
+                    merged[after] = w
+                    paths[after] = picked[i][sig]
+            ways[i], picked[i] = merged, paths
+
+    steps = 0
+    current: Hashable | None = None
+    for t, v in enumerate(walk):
+        check()
+        part = 0
+        if symbols and symbols[t] is not None:
+            part = 1
+            if symbols[t] != current:
+                if current is not None:
+                    close(symmetry.context.get(current))
+                current = symbols[t]
+        for i in reversed(range(n)):  # the highest first, so the card goes in one slot at most
+            here = ways[i]
+            lab = labels[i].get(v)
+            if here and lab is not None:
+                there, paths, ways_of = ways[i + 1], picked[i + 1], picked[i]
+                adding = more[part][lab] if lab >= 0 else None
+                steps += len(here)
+                if steps > 20_000:
+                    steps = 0
+                    check()
+                for sig, w in here.items():
+                    after = sig if adding is None else adding.get(sig)
+                    if after is None:
+                        after = plus(sig, lab, part)
+                    found = there.get(after)
+                    if found is None:
+                        there[after] = w
+                        paths[after] = (*ways_of[sig], v)
+                    else:
+                        there[after] = found + w
+            if last[i] <= t and here:  # dead: slot i can't be filled any more
+                ways[i], picked[i] = {}, {}
+    if current is not None:
+        close(symmetry.context.get(current))
+
+    out = []
+    for sig, w in ways[n].items():
+        cards: list[Card] = [s.cards[0]] * n
+        for i, v in enumerate(picked[n][sig]):
+            cards[chain[i]] = s.cards[v]
+        out.append(_branch(s.hand_of, cards, Fraction(w)))
+    return Posterior(tuple(out), sum((b.weight for b in out), Fraction(0)))
 
 
 def _sortable_key(key: Printed) -> tuple:

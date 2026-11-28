@@ -100,7 +100,7 @@ went from 4 ms to 14 ms, and a few other single hands by under 10 ms.
 
 Every discard draws from the same unseen cards, so a lot of each engine
 search is the same from one discard to the next. `best_discards` passes one
-`Reuse` to every `evaluate_discard` call, and the engine keeps three things
+`Reuse` to every `evaluate_discard` call, and the engine keeps four things
 in it:
 
 - **Layouts.** `_favourable` was split into `_layout` (everything that
@@ -127,6 +127,17 @@ in it:
   on. It took "Any target" without jokers on 8 cards from 1.5 s to 1.1 s
   (before the bounds below were added), but saved only about 10% on Four
   Fingers + Shortcut's Straight Flush, whose runs span too many ranks.
+- **Branches.** With face-down cards the hand's sorts tell about, a discard's
+  odds average over what those cards are (`engine.evidence._averaged`), and
+  each branch's odds depend on the discard only through what the engine sees
+  of the cards kept and gone, the face-down cards left, the draw and the
+  rules (`_shared_key`). Discards of the same size reach many of the same
+  branches, so each branch's odds are kept by that (`Reuse.branches`). Up to
+  relabelling ranks, where the target allows it (`_relabel`), so that keeping
+  a 7 and throwing away a 9 shares with keeping a 9 and throwing away a 7
+  when the deck has as many of each. On The House's first hand, sorted by
+  rank, it took Flush's 219 discards from about 184,000 evaluations to 5,235,
+  and Full House's to 322 (see [face-down.md](face-down.md#the-house-sorted-one-walk-and-shared-branches)).
 
 `_union_by_suit`'s per-suit minimum card counts were also being worked out
 for every discard. They're only bounds used for pruning, and they stay valid

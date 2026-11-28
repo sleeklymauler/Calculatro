@@ -36,6 +36,9 @@ SLOW: dict[str, tuple[str, str]] = {
     "search, sorted": ("search", (
         "standard | Best discard: 8 cards, 2 face-down, sorted by rank | Flush + Straight + Full House (any) "
         "| Four Fingers + Shortcut")),
+    # Every discard's posterior walked in sort order (posterior._walked), its branches' odds shared.
+    "search, The House, sorted": ("search", (
+        "standard | Best discard: The House (all face-down), sorted by rank | Flush | No jokers")),
     "search given up, sorted": ("search given up", (
         "standard | Best discard: 8 cards, 2 face-down, sorted by rank | Straight Flush | Four Fingers + Shortcut")),
     # Card queries, over The House's first hand sorted both ways.

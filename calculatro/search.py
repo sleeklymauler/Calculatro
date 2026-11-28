@@ -27,11 +27,10 @@ up on can still answer from estimates of the choices that could be best
 (estimated_best).
 """
 
-from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from fractions import Fraction
-from itertools import pairwise, product
+from itertools import product
 from random import Random
 from threading import Event
 from time import monotonic
@@ -50,9 +49,9 @@ from .engine import (
     rules_after,
     with_usable_evidence,
 )
-from .hands import RANKS, WILD, ClassKey, Pattern, Target, bell_matters, card_key, flush_suits, get_target
+from .hands import ClassKey, Target, bell_matters, card_key, get_target, relabelling
 from .rules import Rules
-from .state import SUITS, Card, GameState
+from .state import Card, GameState
 
 
 @dataclass(frozen=True)
@@ -462,8 +461,8 @@ def _relabelled(state: GameState, target: Target, rules: Rules,
     target's patterns onto themselves. Full House doesn't look at suits, and
     swapping any two ranks keeps its patterns, so throwing away a 7 is as good
     as throwing away an 8 if as many of each are unseen. Ranks are relabelled
-    if the patterns allow it, else suits, and the key is then what's kept and
-    unseen of each rank (or suit), in sorted order.
+    if the patterns allow it, else suits (hands.relabelling), and the key is
+    then what's kept and unseen of each rank (or suit), in sorted order.
 
     The Mark's marked cards are drawn from the face cards apart, so with any
     of them a face card's rank is only swapped for another face card's. With Cerulean Bell the forced card's
@@ -482,39 +481,12 @@ def _relabelled(state: GameState, target: Target, rules: Rules,
 
     if (state.bell and bell_matters(target, rules)) or any(o.latent for o in state.observed):
         return lambda discard: (counts(discard), tuple(sorted(discard)))
-    patterns = target.patterns(rules)
-    reqs = {req for pattern in patterns for req in pattern}
-    blind_to_suits = all((r, t) in req.keys for req in reqs for r, _ in req.keys for t in (*SUITS, WILD))
-    blind_to_ranks = not state.marked and all((t, s) in req.keys for req in reqs for _, s in req.keys for t in RANKS)
 
-    def label(key: ClassKey) -> ClassKey:
-        return 0 if blind_to_ranks else key[0], "" if blind_to_suits else key[1]
-
-    def shape(pattern: Pattern, swap: Callable[[ClassKey], ClassKey] = lambda k: k) -> frozenset:
-        return frozenset(Counter((frozenset(swap(label(k)) for k in req.keys), req.need) for req in pattern).items())
-
-    shapes = {shape(pattern) for pattern in patterns}
-
-    def symmetric(blocks: list[list], axis: int) -> bool:
-        """Whether swapping any two ranks (axis 0) or suits (1) in a block maps the patterns onto themselves."""
-        def swapper(a: object, b: object) -> Callable[[ClassKey], ClassKey]:
-            if cancel is not None and cancel.is_set():  # each swap reshapes every pattern: thousands of them with
-                raise Cancelled                         # Four Fingers and Shortcut, about 10 ms
-            return lambda k: tuple((b if x == a else a if x == b else x) if i == axis else x
-                                   for i, x in enumerate(k))
-        return all({shape(pattern, swapper(a, b)) for pattern in patterns} == shapes
-                   for block in blocks for a, b in pairwise(block))
-
-    faces = (11, 12, 13)
-    rank_blocks = [[r for r in RANKS if r not in faces], list(faces)] if state.marked else [list(RANKS)]
-    suit_blocks = [list(flush_suits(rules))]  # with Smeared Joker, classes only have these
-    if not blind_to_ranks and symmetric(rank_blocks, 0):
-        axis, blocks = 0, rank_blocks
-    elif not blind_to_suits and symmetric(suit_blocks, 1):
-        axis, blocks = 1, suit_blocks
-    else:
-        axis, blocks = None, []
-    block_of = {x: b for b, block in enumerate(blocks) for x in block}
+    def check() -> None:
+        if cancel is not None and cancel.is_set():
+            raise Cancelled
+    how = relabelling(target, rules, bool(state.marked), check)
+    label, axis, block_of = how.label, how.axis, how.block_of
 
     def labels(cards: list[Card]) -> list[ClassKey]:
         return [label(k) for c in cards if (k := card_key(c, rules)) is not None]

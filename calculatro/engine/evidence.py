@@ -10,17 +10,31 @@ deal fits is set aside (`usable`).
 """
 
 import sys
-from collections import OrderedDict
-from collections.abc import Callable, Collection, Sequence
-from dataclasses import replace
+from collections import Counter, OrderedDict
+from collections.abc import Callable, Collection, Hashable, Iterable, Sequence
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from itertools import product
 from math import comb, prod
 from threading import Event, Lock
 
 from ..cards import CardQuery
-from ..hands import ClassKey, Target
-from ..posterior import Branch, Deals, Label, Posterior, Window, deals, no_label, printed, sort_value, summed, windows
+from ..hands import ClassKey, Target, card_key, relabelling
+from ..posterior import (
+    Branch,
+    Deals,
+    Label,
+    Posterior,
+    Symmetry,
+    Window,
+    deals,
+    no_label,
+    printed,
+    sort_value,
+    summed,
+    walkable,
+    windows,
+)
 from ..rules import Rules
 from ..state import Card, GameState, ObservedCard
 from .counting import Cancelled, Marked, Reuse, _checker, flipped_by_mark
@@ -33,6 +47,7 @@ from .discarding import (
     _evaluate_discard,
     _hooked,
     _rule_classes,
+    rules_after,
 )
 
 
@@ -52,14 +67,14 @@ class Session:
     # Samplers of deals (_deals_for), shared by every value estimated for a state. Each can take tens of
     # MB (36 MB for The House's first hand sorted both ways), so only the latest few are kept.
     deals_kept = 2
-    windows_kept = 16  # _windows_for's windows, by the evidence
+    windows_kept = 16  # _windows_for's windows, and whether the posterior is walked (posterior.walkable)
 
     def __init__(self) -> None:
         self.lock = Lock()
         self.usable: OrderedDict[tuple, bool] = OrderedDict()
         self.ignored: OrderedDict[tuple, None] = OrderedDict()
         self.deals: OrderedDict[tuple, Deals | None] = OrderedDict()
-        self.windows: OrderedDict[tuple, list[Window]] = OrderedDict()
+        self.windows: OrderedDict[tuple, tuple[list[Window], bool]] = OrderedDict()
         # The latest pool's class keys (_pool_keys): (pool, rules, keys). A search's can_miss draws from the same
         # pool (`state.unseen`) for every discard, and working out its keys was most of each call.
         self.pool: tuple[list[Card], Rules, list[ClassKey | None]] | None = None
@@ -191,14 +206,15 @@ def note_evidence(state: GameState, session: Session, found: bool) -> None:
 
 def posterior(state: GameState, cancel: Event | None = None, extra: tuple[int, ...] = (),
               label: Label | None = None, skip: frozenset[int] = frozenset(),
-              session: Session | None = None) -> Posterior | None:
+              session: Session | None = None, symmetry: Symmetry | None = None) -> Posterior | None:
     """What the face-down cards in `state.observations` are, as a posterior
     (posterior.summed), with the face-down cards at hand indices `extra` too
     (no evidence: see _posterior_for). None if there's nothing to branch on.
 
     Branches are summed by `label`, what the caller sees of each card (see
-    posterior.summed); without it each deal is its own branch. The latent
-    cards with ids in `skip` are left out.
+    posterior.summed); without it each deal is its own branch, and merged
+    further by a `symmetry` of it where summed can. The latent cards with ids
+    in `skip` are left out.
     Marked face-down cards are face cards (`_slots`). Observations no deal fits
     are set aside (`usable`).
     Raises Cancelled soon after `cancel` is set.
@@ -212,7 +228,7 @@ def posterior(state: GameState, cancel: Event | None = None, extra: tuple[int, .
         return None
     cards, rest = _slots(state, observed, extra, skip)
     found = summed(observations, observed, state.unseen, flipped_by_mark, cards, label, _checker(cancel), skip,
-                   marked_rest=rest)
+                   marked_rest=rest, symmetry=symmetry)
     # No card it can be: only a rank changed under The Mark does that, with DNA's copies alone.
     return found if found.total else None
 
@@ -229,7 +245,7 @@ def with_usable_evidence(state: GameState, cancel: Event | None = None, session:
 
 def _posterior_for(state: GameState, discard: list[int], cancel: Event | None,
                    classes: Callable[[Card], object] | None, session: Session,
-                   skip: frozenset[int] = frozenset()) -> Posterior | None:
+                   skip: frozenset[int] = frozenset(), relabel: _Relabel | None = None) -> Posterior | None:
     """The posterior the odds of discarding `discard` average over, its deals
     summed by what those odds see of them (`classes`, see _labels); every deal
     its own branch without `classes`.
@@ -240,12 +256,22 @@ def _posterior_for(state: GameState, discard: list[int], cancel: Event | None,
     the card kept face down, so it needs no branching.)
 
     The face-down cards with ids in `skip` are left out (a window, _window_for).
+    With a `relabel` of the odds, deals alike up to it are summed together too.
     """
     dna = _dna_branch(state, discard)
     label = None if classes is None else _labels(state, discard, dna, classes)
+    symmetry = None
+    if relabel is not None and classes is not None:
+        split = relabel.split
+
+        def rest(card: Card) -> object:
+            found = split(card)
+            return ("plain", classes(card)) if found is None else ("of", found[1])
+        symmetry = Symmetry(lambda card: None if (found := split(card)) is None else found[0],
+                            _labels(state, discard, dna, rest), relabel.context)
     if _says_nothing_here(state, discard):
         state = replace(state, observations=(), observed=())
-    return posterior(state, cancel, () if dna is None else (dna,), label, skip, session)
+    return posterior(state, cancel, () if dna is None else (dna,), label, skip, session, symmetry)
 
 
 
@@ -362,7 +388,8 @@ def _resolver(state: GameState) -> Callable[[Branch], GameState]:
 
 def _averaged(state: GameState, discard: list[int], classes: Callable[[Card], object],
               odds: Callable[[GameState, tuple[Marked, ...]], Fraction], cancel: Event | None,
-              session: Session) -> Fraction | None:
+              session: Session, shared: tuple[dict[tuple, Fraction], object] | None = None,
+              relabel: _Relabel | None = None) -> Fraction | None:
     """The odds of discarding `discard`, averaged over what the face-down cards the
     hand's sorts tell about are; None if they tell about none, or say nothing
     here (_says_nothing_here). `odds` evaluates a branch's resolved state, with
@@ -370,12 +397,19 @@ def _averaged(state: GameState, discard: list[int], classes: Callable[[Card], ob
 
     The branches are summed by what the odds see of them (`classes`, _labels),
     so there's one evaluation for each thing they can tell apart, and none at
-    all for each of a window's cards.
+    all for each of a window's cards. With `shared`, a cache and what `odds`
+    is of (its target), each branch's odds are kept there for other discards of
+    the same state (_shared_key). With a `relabel` of the odds (_relabel), deals
+    alike up to it are one branch, and share their odds.
     """
-    windows, splits = _windows_for(state, discard, classes, cancel, session)
+    windows, splits = _windows_for(state, discard, classes, cancel, session, relabel is not None)
     skip = frozenset(i for ids, _ in windows + splits for i in ids)
+    if skip:
+        relabel = None  # the windows' cards are of particular ranks, which the contexts don't allow for
+    key = None if shared is None or _dna_copies(state, discard) else _shared_key(state, discard, classes, shared[1],
+                                                                                 relabel)
     marked = tuple(m for _, m in windows)
-    post = _posterior_for(state, discard, cancel, classes, session, skip)
+    post = _posterior_for(state, discard, cancel, classes, session, skip, relabel)
     if post is None:
         if not skip:
             return None
@@ -393,8 +427,134 @@ def _averaged(state: GameState, discard: list[int], classes: Callable[[Card], ob
             cards = [c for _, turned, _ in chosen for c in turned]
             resolved = Branch(branch.cards + tuple((i, c) for i, c in cards if i is not None), branch.weight,
                               branch.discarded + tuple(c for i, c in cards if i is None))
-            total += weight * odds(resolve(resolved), marked + tuple(m for _, _, ms in chosen for m in ms))
+            left = marked + tuple(m for _, _, ms in chosen for m in ms)
+            if key is None:
+                total += weight * odds(resolve(resolved), left)
+                continue
+            seen = key(resolved, left)
+            p = shared[0].get(seen)
+            if p is None:
+                p = shared[0][seen] = odds(resolve(resolved), left)
+            total += weight * p
     return total / whole
+
+
+def _shared_key(state: GameState, discard: list[int], classes: Callable[[Card], object], odds_of: object,
+                relabel: _Relabel | None = None) -> Callable[[Branch, tuple[Marked, ...]], tuple]:
+    """What the odds of discarding `discard` (of `odds_of`) depend on in a branch, resolved (_resolved), with
+    its windows: as _labels says, the engine sees cards only through their classes. So it's the classes of the
+    known cards kept (and whether Cerulean Bell forces each), those of the branch's cards kept and gone (which
+    leave the unseen cards, the same for every discard of the state), the face-down cards left kept (and how
+    many are marked), the windows' classes, and what the discard does to the draw and the rules. Two discards
+    of the state alike in those have the same odds. Not for DNA's copies, which are of the card played.
+
+    With a `relabel` of the odds (there are no windows then), it's the same for two branches alike up to it,
+    as the odds are: the cards with a symbol (a rank, say) are counted by their symbol's context, with the
+    rest of their classes, in a multiset."""
+    thrown = set(discard)
+    d = _discard(state, discard)
+    hand = state.hand
+    kept_up = _counted((classes(c), c.forced) for i, c in enumerate(hand) if i not in thrown and not c.hidden)
+    fixed = odds_of, bool(discard), d.draws, d.hooked, tuple(rules_after(state, discard))
+    if relabel is not None:
+        split, context = relabel.split, relabel.context
+        plain_up = _counted((classes(c), c.forced) for i, c in enumerate(hand)
+                            if i not in thrown and not c.hidden and split(c) is None)
+    hidden = [i for i, c in enumerate(hand) if i not in thrown and c.hidden]
+    window_keys: dict[Marked, tuple] = {}
+
+    def window(w: Marked) -> tuple:
+        found = window_keys.get(w)
+        if found is None:
+            found = window_keys[w] = _counted(map(classes, w.cards)), w.size, w.kept
+        return found
+
+    def key(branch: Branch, windows: tuple[Marked, ...]) -> tuple:
+        turned = {i for i, _ in branch.cards}
+        down = [i for i in hidden if i not in turned]
+        if relabel is not None:
+            kept: dict[object, list] = {}
+            gone: dict[object, list] = {}
+            plain_kept, plain_gone = [], []
+            for card, held in [*((c, i not in thrown) for i, c in branch.cards),
+                               *((c, False) for c in branch.discarded)]:
+                found = split(card)
+                if found is None:
+                    (plain_kept if held else plain_gone).append(classes(card))
+                else:
+                    (kept if held else gone).setdefault(found[0], []).append(found[1])
+            return ("relabelled", *fixed, len(down), sum(hand[i].marked for i in down), plain_up,
+                    _counted(plain_kept), _counted(plain_gone),
+                    tuple(sorted((c, tuple(sorted(kept.get(x, ()))), tuple(sorted(gone.get(x, ()))))
+                                 for x, c in context.items())))
+        return (*fixed, kept_up, len(down), sum(hand[i].marked for i in down),
+                _counted((classes(c), hand[i].forced) for i, c in branch.cards if i not in thrown),
+                _counted([*(classes(c) for i, c in branch.cards if i in thrown), *map(classes, branch.discarded)]),
+                _counted(map(window, windows)))
+    return key
+
+
+def _counted(items: Iterable[Hashable]) -> frozenset:
+    """A multiset of `items`, hashable."""
+    return frozenset(Counter(items).items())
+
+
+
+@dataclass(frozen=True)
+class _Relabel:
+    """How the odds of a discard see cards up to relabelling ranks (or suits) (_relabel): each card's symbol
+    (its rank, say) and what else they see of it (`split`; None for a card they don't relabel), and each
+    symbol's context: its block, and what they see of the symbol's known cards kept and unseen cards."""
+    split: Callable[[Card], tuple[Hashable, Hashable] | None]
+    context: dict[Hashable, Hashable]
+
+
+
+def _relabel(state: GameState, discard: list[int], target: Target, cancel: Event | None) -> _Relabel | None:
+    """How the odds of `target` after discarding `discard` can relabel the face-down cards the hand's sorts
+    tell about (posterior.Symmetry); None if they can't.
+
+    The odds see cards by their classes (`_counts_towards`). Relabelling ranks the target's patterns map onto
+    themselves (Full House's), or suits (hands.relabelling), maps a deal onto one with the same odds if the
+    cards kept face up and unseen are the same of each rank as of the one it's swapped with: then each rank's
+    context. The sorts only allow it for the axis they sort by first (ranks in a sort by rank), where
+    posterior._walked finishes a rank once it has passed it. Not with more than one set of rules the final
+    hand may be judged under, nor The Mark's marked cards, Cerulean Bell or DNA's copies, whose odds see more
+    of the cards."""
+    if state.marked or state.bell or _dna_copies(state, discard) or len({o.mode for o in state.observations}) != 1:
+        return None
+    rule_sets = list(dict.fromkeys([state.rules, *(rules for rules, _ in rules_after(state, discard))]))
+    if len(rule_sets) != 1:
+        return None
+    rules = rule_sets[0]
+    how = relabelling(target, rules, False, _checker(cancel))
+    if how.axis is None or state.observations[0].mode != ("desc", "suit desc")[how.axis]:
+        return None
+    axis, block_of = how.axis, how.block_of
+    seen: dict[Card, tuple[Hashable, Hashable] | None] = {}
+
+    def split(card: Card) -> tuple[Hashable, Hashable] | None:
+        if card in seen:
+            return seen[card]
+        key = card_key(card, rules)
+        found = None
+        if key is not None:
+            key = how.label(key)
+            if key[axis] in block_of:
+                found = key[axis], key[1 - axis]
+        seen[card] = found
+        return found
+
+    thrown = set(discard)
+    kept: dict[Hashable, list] = {x: [] for x in block_of}
+    unseen: dict[Hashable, list] = {x: [] for x in block_of}
+    for i, card in enumerate(state.hand):
+        if i not in thrown and not card.hidden and (found := split(card)) is not None:
+            kept[found[0]].append(found[1])
+    for card in state.unseen:
+        if (found := split(card)) is not None:
+            unseen[found[0]].append(found[1])
+    return _Relabel(split, {x: (block_of[x], tuple(sorted(kept[x])), tuple(sorted(unseen[x]))) for x in block_of})
 
 
 
@@ -413,8 +573,8 @@ type WindowSplit = tuple[int, tuple[tuple[int | None, Card], ...], tuple[Marked,
 
 
 def _windows_for(state: GameState, discard: list[int], classes: Callable[[Card], object],
-                 cancel: Event | None, session: Session) -> tuple[list[tuple[frozenset[int], Marked]],
-                                                                  list[tuple[frozenset[int], list[WindowSplit]]]]:
+                 cancel: Event | None, session: Session, relabelled: bool = False
+                 ) -> tuple[list[tuple[frozenset[int], Marked]], list[tuple[frozenset[int], list[WindowSplit]]]]:
     """Windows of `state`'s face-down cards (posterior.windows) for the odds of
     discarding `discard` to weigh the draw by, rather than go through their
     cards: each one's card ids and how the engine sees it.
@@ -433,15 +593,24 @@ def _windows_for(state: GameState, discard: list[int], classes: Callable[[Card],
     instead (_split), if it can be in at most SPLITS ways, and they're likely
     fewer than the deals `summed` would go through: that's the second list,
     with each window's ids and its ways.
+
+    None at all if the posterior is walked in sort order (posterior.walkable)
+    and `relabelled` (_relabel): its branches are then few, and quicker to go
+    through than the ways to split a window; and a window's cards would be of
+    particular ranks, which the relabelling doesn't allow for.
     """
     if (state.marked or state.bell or _hooked(state, discard) or _dna_copies(state, discard)
             or _says_nothing_here(state, discard) or not usable(state, cancel, session)):
         return [], []
     key = (state.observations, state.observed, tuple(state.unseen))
-    found = session.get(session.windows, key)
-    if found is None:
-        found = windows(state.observations, state.observed, state.unseen, flipped_by_mark, _checker(cancel))
-        session.keep(session.windows, key, found, session.windows_kept)
+    kept_found = session.get(session.windows, key)
+    if kept_found is None:
+        kept_found = (windows(state.observations, state.observed, state.unseen, flipped_by_mark, _checker(cancel)),
+                      walkable(state.observations, state.observed, state.unseen, flipped_by_mark))
+        session.keep(session.windows, key, kept_found, session.windows_kept)
+    found, walked = kept_found
+    if walked and relabelled:
+        return [], []
     thrown = set(discard)
     d = _discard(state, discard)
     unknown = d.draws + d.hidden_kept + d.added_hidden  # cards drawn from the unseen ones, with the kept face-down
@@ -454,7 +623,7 @@ def _windows_for(state: GameState, discard: list[int], classes: Callable[[Card],
     for w in found:
         fates = {fate(i) for i in w.ids}
         if len(fates) != 1:
-            if w.order and (ways := _split(w, [fate(i) for i in w.order], state)) is not None:
+            if w.order:
                 # Each way is a search with a window for each block, which costs about twice what a
                 # deal summed by its labels does (posterior.summed): there may be as many as
                 # this of those, for each fate's multiset of the labels its cards can have.
@@ -462,7 +631,8 @@ def _windows_for(state: GameState, discard: list[int], classes: Callable[[Card],
                 kept = sum(map(fate, w.ids))
                 deals = comb(labels + kept - 1, kept) * (comb(labels + w.size - kept - 1, w.size - kept)
                                                          if unknown else 1)
-                if 2 * len(ways) <= deals:
+                ways = _split(w, [fate(i) for i in w.order], state, min(SPLITS, deals // 2))
+                if ways is not None:
                     splits.append((w.ids, ways))
             continue
         kept = fates.pop()
@@ -483,10 +653,10 @@ def _windows_for(state: GameState, discard: list[int], classes: Callable[[Card],
 
 
 
-def _split(window: Window, kept: list[bool], state: GameState) -> list[WindowSplit] | None:
+def _split(window: Window, kept: list[bool], state: GameState, most: int = SPLITS) -> list[WindowSplit] | None:
     """The ways a window's cards can be, by the cards at the edges of its blocks
     of cards meeting one fate (`kept`, for each card in `window.order`); None if
-    there are more than SPLITS.
+    there are more than `most` (found out as soon as there are).
 
     The window's cards are a uniform set, sorted into its order, so its blocks
     hold the highest cards, then the next, and so on. Given the lowest card of
@@ -509,7 +679,7 @@ def _split(window: Window, kept: list[bool], state: GameState) -> list[WindowSpl
 
     def ways(b: int, above: int, weight: int, turned: tuple, left: tuple) -> None:
         """Block b and those under it, the cards up to index `above` being taken."""
-        if len(found) > SPLITS:
+        if len(found) > most:
             return
         block = blocks[b]
         if b == len(blocks) - 1:
@@ -525,7 +695,7 @@ def _split(window: Window, kept: list[bool], state: GameState) -> list[WindowSpl
 
     ways(0, -1, 1, (), ())
     found = [w for w in found if w[0]]
-    return found if len(found) <= SPLITS else None
+    return found if len(found) <= most else None
 
 
 
@@ -548,8 +718,9 @@ def evaluate_discard(state: GameState, target: Target, discard: list[int],
     def odds(resolved: GameState, windows: tuple[Marked, ...]) -> Fraction:
         return _evaluate_discard(resolved, target, discard, cancel, reuse, windows).probability
 
+    relabel = _relabel(state, discard, target, cancel) if any(o.latent for o in state.observed) else None
     p = _averaged(state, discard, _rule_classes(state, discard, _counts_towards(target, state)), odds, cancel,
-                  _own(session))
+                  _own(session), None if reuse is None else (reuse.branches, target), relabel)
     if p is None:
         return _evaluate_discard(state, target, discard, cancel, reuse)
     d = _discard(state, discard)

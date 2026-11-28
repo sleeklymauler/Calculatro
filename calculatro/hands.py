@@ -19,10 +19,11 @@ Smeared Joker a card's suit is its colour, named by the suit that stands for
 it: Diamonds are classed as Hearts and Clubs as Spades (see flush_suits).
 """
 
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import cache
-from itertools import combinations, permutations
+from itertools import combinations, pairwise, permutations
 from threading import Lock
 
 from .rules import Rules
@@ -374,3 +375,75 @@ def forced_patterns(target: Target, rules: Rules, key: ClassKey | None) -> tuple
     """
     with _building:
         return _forced_patterns(target.hands, replace(rules, pareidolia=False), key)
+
+
+@dataclass(frozen=True)
+class Relabelling:
+    """How a target's odds can relabel card classes (`relabelling`): ranks it can't tell apart dropped
+    (`blind_to_ranks`) or suits (`blind_to_suits`), and the `axis` (0 for ranks, 1 for suits, None for
+    neither) whose values can be swapped within each of the `blocks`, mapping its patterns onto themselves."""
+    blind_to_ranks: bool
+    blind_to_suits: bool
+    axis: int | None
+    blocks: tuple[tuple, ...]
+
+    def label(self, key: ClassKey) -> ClassKey:
+        """A class as the target sees it: what it's blind to dropped."""
+        return 0 if self.blind_to_ranks else key[0], "" if self.blind_to_suits else key[1]
+
+    @property
+    def block_of(self) -> dict[object, int]:
+        return {x: b for b, block in enumerate(self.blocks) for x in block}
+
+
+_relabellings: dict[tuple[Target, Rules, bool], Relabelling] = {}
+_relabellings_lock = Lock()
+
+
+def relabelling(target: Target, rules: Rules, marked: bool, check: Callable[[], None] = lambda: None) -> Relabelling:
+    """How `target`'s odds under `rules` can relabel classes (see Relabelling), with The Mark's marked cards
+    (`marked`) or not: they're drawn from the face cards apart, so then a face card's rank is only swapped for
+    another face card's. Ranks are relabelled if the patterns allow it, else suits. Worked out once for each:
+    with Four Fingers and Shortcut, each swap reshapes thousands of patterns, about 10 ms. `check` is called
+    before each, and raises to cancel."""
+    key = target, rules, marked
+    with _relabellings_lock:
+        found = _relabellings.get(key)
+    if found is not None:
+        return found
+    patterns = target.patterns(rules)
+    reqs = {req for pattern in patterns for req in pattern}
+    blind_to_suits = all((r, t) in req.keys for req in reqs for r, _ in req.keys for t in (*SUITS, WILD))
+    blind_to_ranks = not marked and all((t, s) in req.keys for req in reqs for _, s in req.keys for t in RANKS)
+    plain = Relabelling(blind_to_ranks, blind_to_suits, None, ())
+
+    def shape(pattern: Pattern, swap: Callable[[ClassKey], ClassKey] = lambda k: k) -> frozenset:
+        return frozenset(Counter((frozenset(swap(plain.label(k)) for k in req.keys), req.need)
+                                 for req in pattern).items())
+
+    shapes = {shape(pattern) for pattern in patterns}
+
+    def symmetric(blocks: list[list], axis: int) -> bool:
+        """Whether swapping any two ranks (axis 0) or suits (1) in a block maps the patterns onto themselves."""
+        def swapper(a: object, b: object) -> Callable[[ClassKey], ClassKey]:
+            check()
+            return lambda k: tuple((b if x == a else a if x == b else x) if i == axis else x
+                                   for i, x in enumerate(k))
+        return all({shape(pattern, swapper(a, b)) for pattern in patterns} == shapes
+                   for block in blocks for a, b in pairwise(block))
+
+    faces = (11, 12, 13)
+    rank_blocks = [[r for r in RANKS if r not in faces], list(faces)] if marked else [list(RANKS)]
+    suit_blocks = [list(flush_suits(rules))]  # with Smeared Joker, classes only have these
+    if not blind_to_ranks and symmetric(rank_blocks, 0):
+        found = replace(plain, axis=0, blocks=tuple(map(tuple, rank_blocks)))
+    elif not blind_to_suits and symmetric(suit_blocks, 1):
+        found = replace(plain, axis=1, blocks=tuple(map(tuple, suit_blocks)))
+    else:
+        found = plain
+    with _relabellings_lock:
+        _relabellings[key] = found
+    return found
+
+
+relabelling.cache_clear = _relabellings.clear  # for engine.clear_caches, as a functools cache's

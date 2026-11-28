@@ -1,6 +1,7 @@
 """The odds with what the hand's sorts show of its face-down cards, checked
 against dealing every way (`state_oracle`, docs/probability-model.md#face-down-cards-in-the-hands-sorts)."""
 
+import itertools
 import random
 import threading
 from collections import Counter
@@ -10,6 +11,7 @@ from fractions import Fraction
 import pytest
 
 from calculatro import engine
+from calculatro import posterior as posterior_module
 from calculatro.cards import parse_query
 from calculatro.engine import (
     Cancelled,
@@ -244,6 +246,74 @@ def test_the_house_first_hand_keeping_it_is_todays_odds(monkeypatch):
                 == discarding._evaluate_discard(state, TARGETS[0], discard, None, None).probability)
         assert evaluate_cards(state, QUERIES[0], discard).probability == discarding._evaluate_cards(
             state, QUERIES[0], discard).probability
+
+
+def by_labels(post, label) -> dict[tuple, Fraction]:
+    """A posterior's weights by the multiset of its branches' labels."""
+    found: Counter = Counter()
+    for b in post.branches:
+        seen = [label(i, c) for i, c in b.cards] + [label(None, c) for c in b.discarded]
+        found[tuple(sorted(repr(s) for s in seen if s is not None))] += b.weight
+    return dict(found)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_one_order_is_walked_as_summed_sums_it(seed, monkeypatch):
+    # One mode of sort, its cards none alike in print: summed walks the unseen cards in that order
+    # (posterior._walked). Its sums are those of the general way, whatever the labels. Under The Mark too,
+    # where the marked cards can only be face cards.
+    rng = random.Random(1500 + seed)
+    kw = dict(both=False, latent=(2, 3), face_up=(0, 2), down_discarded=rng.randint(0, 1))
+    case = marked_case(rng, **kw) if seed % 5 == 4 else random_case(rng, ranks=range(5, 12), **kw)
+    state = case.state()
+    rest = evidence._slots(state, state.observed, ())[1]
+    walks = []
+    real = posterior_module._walked
+    monkeypatch.setattr(posterior_module, "_walked", lambda *a: walks.append(1) or real(*a))
+    thrown = {rng.randrange(len(case.hand))}
+
+    def fates(hand, c):
+        return ("gone" if hand is None or hand in thrown else "kept", c.suit)
+    labels = [None, fates, lambda hand, c: hand is not None and c.rank_id > 8]
+    walked = [posterior_module.summed(state.observations, state.observed, state.unseen, flipped_by_mark,
+                                      label=label, marked_rest=rest) for label in labels]
+    assert walks
+    monkeypatch.setattr(posterior_module, "_chain", lambda s: None)
+    for label, found in zip(labels, walked):
+        general = posterior_module.summed(state.observations, state.observed, state.unseen, flipped_by_mark,
+                                          label=label, marked_rest=rest)
+        assert found.total == general.total
+        assert ours_by_cards(found) == ours_by_cards(general) if label is None else (
+            by_labels(found, label) == by_labels(general, label))
+    assert ours_by_cards(walked[0]) == posterior_by_cards(case, state)
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_deals_alike_up_to_relabelling_share_their_odds(seed, monkeypatch):
+    # Pair and Full House can't tell ranks apart, nor Flush suits: walked in a sort by the one they can't,
+    # deals alike up to swapping those merge (evidence._relabel), and a search's discards share each
+    # branch's odds (Reuse.branches). Both give the odds worked out without either.
+    rng = random.Random(1600 + seed)
+    case = random_case(rng, both=False, latent=(2, 3), face_up=(0, 2), down_discarded=rng.randint(0, 1),
+                       ranks=range(5, 12))
+    state = case.state()
+    targets = [get_target(t) for t in ("Pair", "Two Pair", "Full House", "Flush")]
+    discards = [list(d) for k in range(4) for d in itertools.combinations(range(len(case.hand)), k)]
+    found = {}
+    for target in targets:
+        reuse = engine.Reuse(state.hand)
+        for d in discards:
+            found[target.name, tuple(d)] = evaluate_discard(state, target, d, reuse=reuse).probability
+    relabelled = []
+    real = evidence._relabel
+    monkeypatch.setattr(evidence, "_relabel", lambda *a: relabelled.append(r := real(*a)) or r)
+    for target in targets[:1]:
+        evaluate_discard(state, target, discards[-1])
+    assert any(relabelled) == (state.observations[0].mode == "desc")
+    monkeypatch.setattr(evidence, "_relabel", lambda *a: None)
+    for target in targets:
+        for d in discards:
+            assert found[target.name, tuple(d)] == evaluate_discard(state, target, d).probability, (target.name, d)
 
 
 # --- Face-down cards discarded after the sorts ---------------------------------------

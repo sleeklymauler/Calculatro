@@ -37,28 +37,45 @@ counted in the estimate's time, and the quick pass stops trying values once one 
 checking the sorts, which every other one would too (`engine.evidence_unchecked`). Every row then had
 an estimate after 7.4 s, where it took 91 s for every row to show anything.
 
+### The House sorted: one walk and shared branches
+
+From [the plan](../plans/house-search.md) (2026-11-28). On The House's first hand sorted by rank, every
+discard but keeping all or none needs its exact odds, and each took seconds: most of it `summed`, which
+stepped through each state and each card that could come next, and the rest evaluating its branches, again
+for every discard.
+
+- **One walk** (`posterior._walked`). With every latent card in one sort, and none of the cards they could
+  be alike in print, each set of cards fits one way, so the unseen cards are walked once in sort order,
+  each passed over or put in the next slot. A Flush discard's posterior (7♥ 9♠) went from 3.3 s to 10 ms.
+- **Ranks merged** (`posterior.Symmetry`, `engine.evidence._relabel`). For a target that can't tell ranks
+  apart (Pair, Full House...), the walk finishes each rank as it passes it, and keeps the finished ones as
+  a multiset with their contexts. Full House's 7♥ 9♠ went from 120,055 branches to 39, and its
+  discards that split the sort from 166-222 s to under 0.1 s. Splitting windows by their edge cards
+  (`_split`) is slower than that, so it isn't used then.
+- **Branches shared** (`Reuse.branches`, `engine.evidence._shared_key`). A branch's odds depend on the discard
+  only through what the engine sees of the cards kept and gone, so a search's discards share them.
+
+The best-discard searches on one core: The House's first hand for Flush 9.0 s (416 s before), Full House
+1.0 s (hours), Pair 0.7 s; after its first discard, Flush 11 s (456 s), Full House 5.6 s, Pair 2.4 s.
+
 ## What's still slow
 
 The cases still slow after those optimizations, in rough order. They're why the panel shows an
 estimate first ([probability-model.md](../probability-model.md#approximations)), which covers them all
 in about a second.
 
-1. **Discards that split The House's first hand into several blocks**, for targets that tell most
-   cards apart, such as throwing away every other card of the sort (K, J, 8, 5 of K Q J 9 8 7 5 3):
-   Straight Flush runs for minutes and uses gigabytes of memory before it's cancelled. Blocks of more
-   than two make too many ways to split (`engine.SPLITS`), so their deals are summed
-   (`posterior.summed`), and with fine-grained labels the partial sums grow huge. Throwing away the 3 in
-   the middle, or the 3 highest with Four Fingers + Shortcut, is slow too.
-2. **Best discard on The House's first hand** (all 8 face down, sorted): it tries discards of every
-   shape, many of them case 1. Flush takes about 7 minutes and 3.75 GB (the scenario "Best discard: The
-   House (all face-down), sorted by rank"). Ideas for it are in
+1. **Discards that split The House's first hand into several blocks**, for Straight and Straight Flush,
+   such as throwing away every other card of the sort (K, J, 8, 5 of K Q J 9 8 7 5 3): they run for
+   minutes. The walk takes them (above), but no relabelling of ranks keeps a straight's patterns, so its
+   states are as many as the multisets of labels, each rank a label of its own, and so are the branches
+   to evaluate. Flush, Pair, Full House and the like are quick (above).
+2. **Best discard on The House's first hand** (all 8 face down, sorted), and **after its first discard**
+   (the `HOUSE_EARLIER` hand), for Straight and Straight Flush: many of their discards are case 1. Over 5
+   minutes after the first discard. Ideas for them (estimates of every discard from the same deals) are in
    [the plan](../plans/house-search.md).
-3. **After The House's first discard, a discard that draws** (the `HOUSE_EARLIER` hand with its 3
-   face-up cards thrown away), so the 3 cards discarded face down earlier matter to what's left to
-   draw: from seconds for Pair to minutes for Straight Flush. Its first sort has all 8 cards in a row
-   with different fates and another sort, so it's no window. Its best-discard search for Flush takes
-   about 8 minutes (the scenario "Best discard: The House after its first discard, sorted by rank before
-   and after"), and other targets far longer: see [the plan](../plans/house-search.md#the-house-after-its-first-discard).
+3. **Sorts the walk doesn't take**: two modes (sorted both ways), cards alike in print (copies, Stones),
+   and some latent cards unmarked under The Mark with marked cards in no sort. Those go the general way
+   (`posterior.summed`), as before.
 4. **Four Fingers + Shortcut best-discard searches with face-down cards**, for Straight Flush or "any".
    Each discard is one search, but weighing a window's draw makes the engine's search slower than with
    no face-down cards.

@@ -2,15 +2,17 @@
 
 Ideas for making the best-discard search fast when the hand's sorts tell about many face-down cards, as on
 The House's first hand, or most of a hand after its first discard ([Partly face-down
-hands](#partly-face-down-hands)). Nothing here is built yet: the plan is to come back to it. The numbers are
-from prototypes measured on 2026-11-27 and 28, which aren't in the repo; idea 1's core is sketched below.
+hands](#partly-face-down-hands)). Ideas 1 and 2 are built (2026-11-28, [Done](#done)); 3 to 5 aren't yet.
+The numbers in the ideas are from prototypes measured on 2026-11-27 and 28, which aren't in the repo.
 
 The case is the benchmark scenario "Best discard: The House (all face-down), sorted by rank", Flush, no jokers
 (`SEARCH_HOUSE` in `tests/perf/scenarios.py`): the 8-card benchmark hand (7♥ 8♥ 9♠ Q♣ K♦ 3♠ 5♦ J♥) all face
 down, seen sorted by rank. Sorted, it's K♦ Q♣ J♥ 9♠ 8♥ 7♥ 5♦ 3♠, hand indices 4 3 7 2 1 0 6 5. Full House on
-the same hand would be a better benchmark, but takes hours today.
+the same hand would be a better benchmark, but took hours.
 
-## Where the time goes
+## Where the time went
+
+Before ideas 1 and 2:
 
 - **Every discard is worked out.** A face-down card in the sorts is a group of its own (`search._hidden_group`),
   and discards aren't relabelled, so all 219 discards of up to 5 cards need their exact odds. Without the
@@ -76,22 +78,31 @@ The odds matched the engine's exact fractions on 5 discards (7♥; 7♥ 9♠; 8�
 House, and two for Flush). The best Flush discard throws away every other card of the sort (7.78%, keeping
 the hand 6.96%), and the best Full House discard the lowest four (11.14%).
 
-What the prototype assumed, and the work to go beyond it:
+Built as `posterior._walked`, with the symmetric merge as `posterior.Symmetry` (from `engine.evidence._relabel`,
+by `hands.relabelling`, which `search._relabelled` now uses too). What the prototype assumed, and the work to
+go beyond it, with what's built:
 
-- **One sort.** Sorted both ways, the cards aren't a chain any more, and `summed` stays.
+- **One sort.** Sorted both ways, the cards aren't a chain any more, and `summed` stays. Built: any sorts of
+  one mode, one of which has every latent card, the others agreeing with its order (`posterior._chain`).
 - **Face-up cards in the sort**: they're checks on the walk, and an earlier sort of the same mode can be the
-  chain. Prototyped too: see [Partly face-down hands](#partly-face-down-hands).
+  chain. Prototyped too: see [Partly face-down hands](#partly-face-down-hands). Built, as each slot's
+  candidates (those between its face-up neighbours in each sort), which is the same check.
 - **Cards alike in print** (copies, Stones) tie, and need `tie_factor`. Marked cards (The Mark) and
   `marked_rest` need their face-card weighting. Cards discarded face down after the sort are slots like the
-  others, with gone labels.
+  others, with gone labels. Built: discarded face down, and The Mark with every latent card marked (each
+  slot's candidates are face cards). Not yet: ties (copies, Stones, a face-up card alike in print), and
+  `marked_rest` with some latent cards unmarked; those go the general way. The symmetric merge isn't used
+  with The Mark, Cerulean Bell, DNA or Crimson Heart's rule sets (`_relabel`).
 - **No symmetry.** Straight and Straight Flush can't merge ranks, so the states are as many as with each rank
   its own class: too slow. Those stay on the estimates (idea 3), as do Four Fingers + Shortcut.
 
-It would be a fast path in `posterior.summed` (or in `engine.evidence._posterior_for`, which calls it) when the
-latent cards form such a run, checked against `tests/state_oracle.py` in `tests/test_posterior.py` and by the
-fuzz tests (`-m fuzz`), and checking `cancel` at most 0.1 s apart, with a case in `tests/test_cancel.py`.
-The symmetric merge needs to know the target's symmetric axis, which `search._relabelled` already works out,
-so the label passed to the posterior would carry it.
+It's a fast path in `posterior.summed`, checked against its general path
+(`test_one_order_is_walked_as_summed_sums_it`) and, with the merge, against the odds without it
+(`test_deals_alike_up_to_relabelling_share_their_odds`), besides `tests/state_oracle.py` and the fuzz tests,
+with a case in `tests/test_cancel.py` ("search, The House, sorted"). Window splits (`_split`) cost more than
+the walk with the merge, so they aren't used then (`_windows_for`'s `relabelled`); and `_split` now stops
+as soon as it has more ways than the deals it would replace, which it used to find out only after
+enumerating up to 5000.
 
 ### 2. Share branch odds between discards
 
@@ -102,6 +113,11 @@ one cache for the whole search, kept in `Reuse`, saves most of the evaluations: 
 these evaluations, and merging them by suit symmetry (sorted (kept, gone) per suit) would cut them by about
 4 again. Check first how much `Reuse`'s results already share in the real search: the profile above ran
 without it.
+
+Built as `Reuse.branches`, keyed by `engine.evidence._shared_key`: the target, the draw, the rules, the
+classes of the known cards kept and of the branch's cards kept and gone, the face-down cards left, and the
+windows. With the symmetric merge, the key is the per-rank multiset too, so discards share across ranks.
+Not yet: the suit-symmetric merge for Flush in a rank sort (suits don't close as the walk passes).
 
 ### 3. Estimate every discard from the same deals
 
@@ -154,10 +170,10 @@ first discard, sorted by rank before and after", Flush, no jokers (`SEARCH_HOUSE
 `HOUSE_EARLIER` hand): the first hand's sort (A♠ K♦ Q♣ J♥ 10♦ 6♣ 5♦ 3♠, all face down, A♠ 10♦ 6♣ since
 discarded face down), then the hand sorted again, K♦ Q♣ J♥ 9♠ 8♥ 7♥ 5♦ 3♠, with 9♠ 8♥ 7♥ face up.
 
-- **Today:** 456 s on one core, peaking at 1.6 GB, so in the app it's given up on at `Limits.search`.
-  Its answer: 14.42%, throwing away 9♠ and Q♣. Other targets are slower: in 2 minutes Pair finished 13 of its
-  219 discards, Straight 11, Full House 2 and Straight Flush 1. Each discard takes about 4.4 s for Flush
-  (case 3 in [face-down.md](../performance/face-down.md#whats-still-slow)).
+- **Before:** 456 s on one core, peaking at 1.6 GB, so in the app it was given up on at `Limits.search`.
+  Its answer: 14.42%, throwing away 9♠ and Q♣. Other targets were slower: in 2 minutes Pair finished 13 of
+  its 219 discards, Straight 11, Full House 2 and Straight Flush 1. Each discard took about 4.4 s for Flush.
+  Now 11 s for Flush, 5.6 s for Full House and 2.4 s for Pair ([Done](#done)).
 - **The chain** is the first hand's sort: its 8 slots, highest first, are the 8 first cards, 5 still in hand and
   3 gone. The second sort adds no face-down card, only the 3 face-up ones, which are checks: above slot 6 and
   below slot 3, so the walk must have reached 4 to 6 slots when it passes each. The 3 face-down discards are
@@ -190,3 +206,21 @@ discarded face down), then the hand sorted again, K♦ Q♣ J♥ 9♠ 8♥ 7♥ 
 
 - The benchmark scenarios `SEARCH_HOUSE` and `SEARCH_HOUSE_AFTER` (whose `Hand` can now have earlier sorts),
   in `test_expected.SLOW`.
+- Ideas 1 and 2 (2026-11-28). Whole searches on one core, by `best_discards`, against before:
+
+  | Search | Before | Now |
+  |---|---|---|
+  | The House, sorted by rank, Flush | 416 s, 3.75 GB | 9.0 s |
+  | The House, sorted by rank, Full House | hours | 1.0 s |
+  | The House, sorted by rank, Pair | | 0.7 s |
+  | The House, sorted by rank, Two Pair | | 0.9 s |
+  | After its first discard, Flush | 456 s, 1.6 GB | 11 s |
+  | After its first discard, Full House | 2 of 219 discards in 2 minutes | 5.6 s |
+  | After its first discard, Pair | 13 of 219 in 2 minutes | 2.4 s |
+  | After its first discard, Straight or Straight Flush | | over 5 minutes |
+
+  The answers are the ones above (7.78% and 14.42% for Flush; 11.14% for Full House on The House's first
+  hand, throwing away the lowest four or the highest four). The House's Flush search evaluated 5,235
+  branches and Full House's 322, against the prototypes' 4,950 and 337. Python's own allocations peaked at about
+  0.4 GB for the Flush searches (`tracemalloc`). Straight and Straight Flush have no symmetry to merge by:
+  they're for ideas 3 to 5.

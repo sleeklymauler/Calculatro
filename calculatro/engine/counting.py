@@ -475,6 +475,9 @@ class Reuse:
         self.layouts: dict[tuple, _Layout] = {}
         self.favourable: dict[tuple, int] = {}
         self.necessary: dict[tuple, dict[str, Requirement]] = {}
+        # The odds of a branch of the face-down cards, by what they depend on (evidence._shared_key): discards
+        # that keep or throw away different face-down cards reach many of the same branches.
+        self.branches: dict[tuple, Fraction] = {}
 
 
 

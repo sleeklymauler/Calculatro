@@ -124,7 +124,14 @@ the cards around it, and says what's left to draw. When the mod trusts the hand'
   latent cards one at a time, between their face-up neighbours, and sums the partial deals that the rest
   can't tell apart as it goes (the cards bounding the latent cards still to come, the cards they've used
   that those could be, open tie groups, and what the caller sees of them so far: its `label`). So a run of
-  8 face-down cards, 10^8 deals, takes a fraction of a second. The tests' `reference` (`tests/state_oracle.py`)
+  8 face-down cards, 10^8 deals, takes a fraction of a second. When every latent card is in one sort, all
+  sorts are of its mode and agree with it, and none of the cards they could be ties (`_chain`), each deal
+  has weight 1 and each set of cards fits one way, so `summed` walks the unseen cards once in sort order
+  instead, each passed over or put in the next slot (`_walked`), and merges by the slots filled and the
+  labels so far. With a `Symmetry` of the labels (`engine.evidence._relabel`: ranks for a target that
+  can't tell them apart, in a sort by rank) a rank is finished once the walk has passed it, and the
+  finished ranks are kept as a multiset, each with its context (what's kept face up and unseen of it), so
+  deals alike up to swapping ranks are one branch. The tests' `reference` (`tests/state_oracle.py`)
   lists every deal one unseen card at a time.
 - **The odds** (`engine.evaluate_discard`, `evaluate_cards`). They're the average of today's odds over
   the branches, each with its latent cards turned up (`_resolved`: the card takes its place in hand, or
@@ -147,7 +154,8 @@ the cards around it, and says what's left to draw. When the mod trusts the hand'
   a of a window's w cards holds its r in C(a, r) ways; gone, it misses them in C(w - a, r). A window
   whose cards meet different fates, side by side in a sort, is split by the cards at the edges of its
   blocks (`engine.evidence._split`): given those, each block's other cards are a window of the cards between. Not
-  with marked cards, The Hook, Cerulean Bell or DNA's copies of a face-down card, which branch as above.
+  with marked cards, The Hook, Cerulean Bell or DNA's copies of a face-down card, which branch as above, nor
+  when `summed` walks the deals with a symmetry, which leaves fewer branches than the ways to split.
 - **No evidence needed.** A single sort with no face-up card (The House's first hand) only says which
   of its cards is higher, not what they are. So while they all meet the same fate (all kept, or all
   gone: thrown away now or discarded face down before), the odds are today's exactly
@@ -168,8 +176,9 @@ the cards around it, and says what's left to draw. When the mod trusts the hand'
   face-down cards in sorts take milliseconds for a single target, or 0.3-2.2 s for Four Fingers + Shortcut
   with Straight Flush or "any", and the best-discard search 0.06-0.8 s, or 1.4-20 s for Four Fingers +
   Shortcut with Straight Flush or "any". The House's hand after its first discard, kept or with earlier
-  sorts, takes under a second, and so does a discard that throws away the highest or the lowest cards of
-  its first hand; one that splits it in the middle takes 1-10 s. What's still slow is listed in
+  sorts, takes under a second, and so does any discard of its first hand for Flush, Pair or Full House
+  (walked, above): its best-discard search takes about 1 s for Full House or Pair, and 9 s for Flush.
+  Straight and Straight Flush, which no relabelling helps, take minutes. What's still slow is listed in
 [performance/face-down.md](performance/face-down.md#whats-still-slow). It can
   always be cancelled (`check()` in `summed`, each branch in `_averaged`, and the engine's own checks).
   Benchmarks are the "sorted" scenarios in `tests/perf/scenarios.py`.
