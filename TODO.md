@@ -51,7 +51,7 @@ them. Within a step, the items are in the order to take them. Every item is in e
    - Parallelism (P1) is the largest item in the file and changes how jobs, limits and memory are handled,
      so it wants the split-up loop from step 8. Look at B4, B5 and P2 again only after it: a search in its
      own process may remove all three.
-10. **What the player sees, and the README.** M1, M3, B7 with I1, then D6, D7, D8.
+10. **What the player sees, and the README.** M1, B7 with I1, then D6, D7, D8.
     - The README goes last so it describes the panel as it ends up. M1 and M3 need trying in game.
 
 The remaining ideas (I2 to I10) come after all of this, in whatever order suits. I10 (`calculatro odds FILE`)
@@ -164,15 +164,13 @@ is worth pulling forward if bug reports start arriving, and I2 if step 9 leaves 
   - Done (2026-11-17): they close when `G.GAME.round` or `G.GAME` changes (the next blind, a new run), not when
     the panel is hidden. Hiding it with the hotkey still closes them, as `test_settings_close_with_the_panel`
     expects. Tested in `test_editor_stays_open_while_the_panel_is_hidden_in_the_blind`,
-    `test_editor_closes_once_its_blind_is_over` and `test_hotkey_closes_the_editor`. Still to try in game.
+    `test_editor_closes_once_its_blind_is_over` and `test_hotkey_closes_the_editor`. Tried in game (2026-11-17).
 - [x] **M2** **[low] (seen)** The builder's counts stop at 8 (`builder.lua:45-50`)
   - Hands of 10 or 11 cards are reachable (Juggler, Troubadour, Turtle Bean). Take the largest count from the hand size, or raise it.
   - Done: counts go up to `largest_count`, the hand size or the cards held if more (DNA), and never below 8 so
     a smaller hand for a while (The Manacle) doesn't stop the player building for the next. A count out of
     range after the hand shrinks comes back into it on the next step. The count cells are as wide as the rank
     chips, to fit "10". Tested in `test_builder_counts_go_up_to_the_hand_size`.
-- [ ] **M3** **[low] (seen)** `Calculatro.visible` isn't saved
-  - There's a settings file now (`calculatro_data/settings.json`), so the panel's shown or hidden state could go in it.
 - [x] **M4** **[low] (seen)** The hint's search runs on the game's thread, up to 20000 steps in one frame (`hint.lua:23`)
   - Worth timing in LuaJIT for the worst hand (eight face-down cards sorted both ways). If it's more than a few milliseconds, spread it over frames.
   - Measured (2026-11-13), in `lupa`'s LuaJIT: at most about 6 ms, so the frame was fine. The search wasn't: it

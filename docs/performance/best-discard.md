@@ -145,7 +145,9 @@ benchmark hand (7♥ 8♥ 9♠ Q♣ K♦ 3♠ 5♦ J♥), the same with two pair
 (7♥ 7♠ 9♠ Q♣ Q♦ 3♠ 5♦ J♥), a 10-card hand (adding 2♣ 10♦), two 11-card
 hands (one holding a Full House, one holding no target), and the 8-card
 hand with 2 cards face down, under Cerulean Bell, and under The Hook with no
-discards left (so the discard is a played hand). Each result is the best
+discards left (so the discard is a played hand), and with all 8 face down and
+sorted by rank (The House's first hand, and the hand after its first discard;
+Flush only). Each result is the best
 odds plus the number of tied options and the first one, so the regression
 tests check the options too.
 

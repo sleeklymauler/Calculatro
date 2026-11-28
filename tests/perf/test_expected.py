@@ -67,6 +67,8 @@ SLOW = {
       for s in ("by rank", "both ways") for t in ("Straight Flush", "Flush + Straight + Full House (any)")),
     "standard | Best discard: 11 cards, holding a Full House | Flush + Straight + Full House (any) | No jokers",
     "standard | Best discard: 11 cards, holding no target | Flush + Straight + Full House (any) | No jokers",
+    "standard | Best discard: The House (all face-down), sorted by rank | Flush | No jokers",
+    "standard | Best discard: The House after its first discard, sorted by rank before and after | Flush | No jokers",
     "standard | 7 unknown: 2 face-down, draw 5, sorted by rank, The Hook, played | Straight Flush | No jokers",
     *(f"standard | 7 unknown: 2 face-down, draw 5, sorted by rank, Cerulean Bell | {t} | No jokers"
       for t in ("Full House", "Straight Flush")),

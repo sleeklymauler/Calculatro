@@ -50,11 +50,15 @@ in about a second.
    (`posterior.summed`), and with fine-grained labels the partial sums grow huge. Throwing away the 3 in
    the middle, or the 3 highest with Four Fingers + Shortcut, is slow too.
 2. **Best discard on The House's first hand** (all 8 face down, sorted): it tries discards of every
-   shape, many of them case 1. Flush took about 9 minutes.
+   shape, many of them case 1. Flush takes about 7 minutes and 3.75 GB (the scenario "Best discard: The
+   House (all face-down), sorted by rank"). Ideas for it are in
+   [the plan](../plans/house-search.md).
 3. **After The House's first discard, a discard that draws** (the `HOUSE_EARLIER` hand with its 3
    face-up cards thrown away), so the 3 cards discarded face down earlier matter to what's left to
    draw: from seconds for Pair to minutes for Straight Flush. Its first sort has all 8 cards in a row
-   with different fates and another sort, so it's no window.
+   with different fates and another sort, so it's no window. Its best-discard search for Flush takes
+   about 8 minutes (the scenario "Best discard: The House after its first discard, sorted by rank before
+   and after"), and other targets far longer: see [the plan](../plans/house-search.md#the-house-after-its-first-discard).
 4. **Four Fingers + Shortcut best-discard searches with face-down cards**, for Straight Flush or "any".
    Each discard is one search, but weighing a window's draw makes the engine's search slower than with
    no face-down cards.

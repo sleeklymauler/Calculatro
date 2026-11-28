@@ -329,6 +329,7 @@ class Hand:
     jokers: tuple[Joker, ...] = ()  # besides the scenario's
     dna_copies: int = 0
     sorts: tuple[str, ...] = ()  # as Situation.sorts
+    earlier: tuple[tuple[str, tuple[str, ...]], ...] = ()  # as Situation.earlier
 
 
 @dataclass(frozen=True)
@@ -352,13 +353,18 @@ class BestDiscard:
     def state(self) -> GameState:
         cards = {(c.rank_id, c.suit): c for c in deck(self.deck)}
         hand_cards = [cards.pop(_parse(t)) for t in self.hand.cards]
+        for _, texts in self.hand.earlier:  # played or discarded face up since: not unseen
+            for t in texts:
+                if t not in self.hand.cards and not t.startswith("?"):
+                    cards.pop(_parse(t), None)
         known = len(hand_cards) - self.hand.hidden
         hand = hand_cards[:known] + [Card(hidden=True)] * self.hand.hidden
         if self.hand.blind == "Cerulean Bell":
             hand[0] = replace(hand[0], forced=True)
         return _the_mark(GameState(
             in_run=True, hand_size=len(hand), hands_left=4, discards_left=self.hand.discards,
-            **_sorted(hand_cards, hand, self.hand.sorts), **_unseen(cards.values(), hand_cards[known:]),
+            **_sorted(hand_cards, hand, self.hand.sorts, 0, self.hand.earlier, self.hand.cards),
+            **_unseen(cards.values(), hand_cards[known:]),
             jokers=[Joker(k) for k in JOKERS[self.jokers]] + list(self.hand.jokers), blind=self.hand.blind,
             **({"dna_copies": self.hand.dna_copies} if self.hand.dna_copies else {}),
         ))
@@ -485,6 +491,16 @@ SEARCH_SORTED = [
     Hand("Best discard: 8 cards, 2 face-down, sorted by rank", tuple(HAND), hidden=2, sorts=("desc",)),
     Hand("Best discard: 8 cards, 2 face-down, sorted both ways", tuple(HAND), hidden=2, sorts=("desc", "suit desc")),
 ]
+# The House's first hand sorted by rank: every face-down card is a group of its own, so all 219 discards are
+# worked out, most of them taking seconds (docs/plans/house-search.md).
+# Flush only: Full House takes minutes a discard, too long for a benchmark until that's faster.
+SEARCH_HOUSE = Hand("Best discard: The House (all face-down), sorted by rank", tuple(HAND), hidden=8,
+                    sorts=("desc",), blind="The House")
+# Then after its first discard (HOUSE_EARLIER): 3 drawn face up, 5 still face down, and the first hand's sort,
+# which holds all 8 of them and the 3 discarded face down. Flush only: in 2 minutes Pair finished 13 of its 219
+# discards, and Full House 2.
+SEARCH_HOUSE_AFTER = Hand("Best discard: The House after its first discard, sorted by rank before and after",
+                          tuple(HAND), hidden=5, sorts=("desc",), earlier=HOUSE_EARLIER.earlier, blind="The House")
 # Crimson Heart, with the selection played: see CRIMSON_KEEP_3. With the scenario's jokers, the debuffed
 # joker below comes back and one of the others is debuffed.
 SEARCH_CRIMSON = [
@@ -518,6 +534,7 @@ def _search_scenarios() -> list[BestDiscard]:
     out += [BestDiscard(h, t, "Four Fingers + Shortcut") for h in SEARCH_SORTED
             for t in (("Flush",), ("Full House",), ("Straight Flush",), ("Flush", "Straight", "Full House"))]
     out += [BestDiscard(h, ("Flush", "Straight", "Full House"), "No jokers") for h in SEARCH_LARGE]
+    out += [BestDiscard(h, ("Flush",), "No jokers") for h in (SEARCH_HOUSE, SEARCH_HOUSE_AFTER)]
     out += [BestDiscard(h, t, j) for h, j in SEARCH_CRIMSON
             for t in (("Straight",), ("Flush",), ("Full House",), ("Straight Flush",),
                       ("Flush", "Straight", "Full House"))]

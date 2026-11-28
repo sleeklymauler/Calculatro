@@ -732,6 +732,8 @@
  "standard | Best discard: 8 cards, 2 face-down, sorted both ways | Flush + Straight + Full House (any) | Four Fingers + Shortcut": "1 (36 options, first [])",
  "standard | Best discard: 11 cards, holding a Full House | Flush + Straight + Full House (any) | No jokers": "1 (63 options, first [])",
  "standard | Best discard: 11 cards, holding no target | Flush + Straight + Full House (any) | No jokers": "26678/28823 (1 options, first [0, 2, 3, 7, 9])",
+ "standard | Best discard: The House (all face-down), sorted by rank | Flush | No jokers": "9261754519/119065042425 (2 options, first [0, 2, 3, 5])",
+ "standard | Best discard: The House after its first discard, sorted by rank before and after | Flush | No jokers": "333196665/2310665126 (1 options, first [2, 3])",
  "standard | Best discard: 8 cards, Crimson Heart, played, Joker debuffed | Straight | Four Fingers + Shortcut": "1 (1 options, first [])",
  "standard | Best discard: 8 cards, Crimson Heart, played, Joker debuffed | Flush | Four Fingers + Shortcut": "53693/98728 (1 options, first [2, 3, 4, 5, 6])",
  "standard | Best discard: 8 cards, Crimson Heart, played, Joker debuffed | Full House | Four Fingers + Shortcut": "29223/543004 (56 options, first [0, 1, 2, 5, 6])",
