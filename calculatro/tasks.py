@@ -18,6 +18,7 @@ from .engine import (
     Estimate,
     Reuse,
     Session,
+    deals_unbuilt,
     estimate_cards,
     estimate_discard,
     evaluate_cards,
@@ -109,15 +110,19 @@ class Odds:
 @dataclass(frozen=True)
 class Approximate:
     """A value's estimate (`estimate`) in about `seconds`. The estimate stops itself; the limit, twice that,
-    is for one that can't start (TooSlow)."""
+    is for one that can't start (TooSlow). One that first builds the sampler of deals it draws from, which
+    `session` keeps for every later one (`engine.deals_unbuilt`), gets `building` seconds more: each worker
+    process has a session of its own, so without them an estimate there could never get past the build."""
     state: GameState
     row: Target | CardQuery
     discard: list[int]
     seconds: float
+    building: float = LIMITS.deals
     lane = "odds"
 
     def run(self, control: Control | Event | None, session: Session) -> Estimate | TooSlow | None:
-        return limited(control, 2 * self.seconds,
+        extra = self.building if deals_unbuilt(self.state, self.discard, session) else 0.0
+        return limited(control, 2 * self.seconds + extra,
                        lambda cancel: estimate(self.state, self.row, self.discard, cancel, self.seconds, session))
 
 

@@ -292,8 +292,8 @@ class _Builder:
         for k, (row, discard) in self.todo:
             if known.get(k) is not SLOW or (ESTIMATE, k) in known or isinstance(self.value(row, discard), Fraction):
                 continue
-            found = self.runner.submit(tasks.Approximate(self.state, row, discard, approx), self.cancel,
-                                       tasks.ESTIMATE).result()
+            task = tasks.Approximate(self.state, row, discard, approx, self.limits.deals)
+            found = self.runner.submit(task, self.cancel, tasks.ESTIMATE).result()
             known[(ESTIMATE, k)] = found if isinstance(found, Estimate) else None
             self.found_more()
 
@@ -332,7 +332,7 @@ class _Builder:
 
         def start(kind: int, k: tuple, row: Target | CardQuery, discard: list[int]) -> None:
             if kind in (tasks.ESTIMATE, tasks.OVERDUE):
-                task: tasks.Task = tasks.Approximate(state, row, discard, limits.approx)
+                task: tasks.Task = tasks.Approximate(state, row, discard, limits.approx, limits.deals)
             else:
                 task = tasks.Odds(state, row, discard, limits.quick if kind == tasks.QUICK else limits.exact)
             future = runner.submit(task, self.cancel, kind)

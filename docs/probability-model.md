@@ -219,7 +219,9 @@ The panel shows an approximation of a value whose exact odds are slow, until the
   up after 1/200 of the time (`DEAL_SHARE`), and so are every other deal's from then on: each deal
   drawn is then one final hand drawn from its resolved state, as below, which still gives an unbiased
   value. It draws until its range is within half a point either side, or 4096 deals (131,072 when
-  deals may be drawing hands), or `Limits.approx` passes. The range is 3 standard errors either side, counting a deal at 0 and one at
+  deals may be drawing hands), or `Limits.approx` passes. Building the sampler of deals counts towards
+  that time, but drawing gets at least a quarter of it, and the task gets `Limits.deals` more while its
+  session hasn't built the sampler yet (see [architecture.md](architecture.md)). The range is 3 standard errors either side, counting a deal at 0 and one at
   1 besides those drawn, so a few deals all alike can't look certain. It's likely, not certain, so
   the trend colour never comes from it, and "Any target"'s bounds only from exact values; "Any
   target"'s own estimate is kept within its bounds. The draws are seeded (`Random(0)`), so the same

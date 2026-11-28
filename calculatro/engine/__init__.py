@@ -22,6 +22,7 @@ from .counting import Cancelled, Reuse, count_probability, flipped_by_mark, gc_p
 from .discarding import DiscardOutcome, discard_draws, rules_after
 from .evidence import (
     Session,
+    deals_unbuilt,
     evaluate_cards,
     evaluate_discard,
     evidence_checked,
@@ -43,6 +44,7 @@ __all__ = [
     "can_miss",
     "clear_caches",
     "count_probability",
+    "deals_unbuilt",
     "discard_draws",
     "estimate_cards",
     "estimate_discard",

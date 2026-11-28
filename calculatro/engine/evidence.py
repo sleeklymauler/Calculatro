@@ -175,6 +175,20 @@ def _deals_for(state: GameState, extra: tuple[int, ...], check: Callable[[], Non
 
 
 
+def deals_unbuilt(state: GameState, discard: list[int], session: Session) -> bool:
+    """Whether an estimate of discarding `discard` (sampling._estimate) starts by building a sampler of deals
+    that `session` doesn't have yet (_deals_for): a one-off cost, once a session, that can take longer than
+    the estimate itself is given (The House's first hand sorted both ways: about 2 s)."""
+    if not any(o.latent for o in state.observed) or _says_nothing_here(state, discard):
+        return False
+    dna = _dna_branch(state, discard)
+    in_hand = {o.hand for o in state.observed if o.hand is not None}
+    extra = () if dna is None or dna in in_hand else (dna,)
+    cards, _ = _slots(state, state.observed, extra)
+    return session.get(session.deals, (*_evidence_key(state), cards), _NOT_KEPT) is _NOT_KEPT
+
+
+
 def evidence_unchecked(state: GameState, discard: list[int], session: Session) -> bool:
     """Whether the odds of discarding `discard` (evaluate_discard's or
     evaluate_cards') start by checking the hand's sorts (`usable`), and that

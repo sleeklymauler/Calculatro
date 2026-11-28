@@ -125,7 +125,10 @@ imports from `engine` itself, which re-exports what it uses (`engine/__init__.py
   passes, so a quick one is never held up by a slow one: each first with `Limits.quick` (0.25 s), unless
   a try before it ran out of time still checking the hand's sorts, which it would check first too
   (`engine.evidence_unchecked`); then
-  an estimate of each that didn't finish, if it has one, in about `Limits.approx` (1 s); then those,
+  an estimate of each that didn't finish, if it has one, in about `Limits.approx` (1 s; stopped at
+  twice that, or with `Limits.deals`, 10 s, more if it first builds the sampler of deals its session
+  hasn't kept yet, `engine.deals_unbuilt`: about 2 s for The House's first hand sorted both ways, and
+  each worker process builds its own); then those,
   from the start, with `Limits.exact` (30 s) each. The order in each pass is
   the panel's, Keep then Discard, but with "Any target" after the hands. Once the quick tries that
   ran out have taken `Limits.quick_pass` (1 s) in all, the quick pass estimates the values it has

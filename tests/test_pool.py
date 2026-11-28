@@ -79,6 +79,33 @@ REAL = GameState(in_run=True, state="SELECTING_HAND", hand_size=5, hands_left=2,
 
 # --- In the job's thread ---------------------------------------------------------------------------------
 
+def test_an_estimate_that_builds_its_sampler_of_deals_gets_the_time(monkeypatch):
+    """Building the sampler of deals an estimate draws from can take longer than twice the estimate's time
+    (The House's first hand sorted both ways: about 2 s), and each worker process has a session of its own,
+    so the first estimate a session makes gets `Limits.deals` more; once the session keeps the sampler, the
+    others don't need it."""
+    from calculatro.engine import evidence
+    from slow_cases import scenario
+    s = scenario("standard | Best discard: 8 cards, 2 face-down, sorted by rank | Flush | No jokers")
+    state, target = s.state(), s.target()
+    built = evidence.deals
+
+    def slow(*args):
+        time.sleep(0.3)  # more than twice the estimate's 0.05 s
+        return built(*args)
+    monkeypatch.setattr(evidence, "deals", slow)
+    watchdog = Watchdog(period=0.005)
+    session = engine.Session()
+    assert engine.deals_unbuilt(state, [0], session)
+    assert tasks.Approximate(state, target, [0], 0.05, 0.0).run(Control(watchdog), session) == TooSlow(TIME)
+    assert engine.deals_unbuilt(state, [0], session)  # a build stopped partway isn't kept
+    found = tasks.Approximate(state, target, [0], 0.05, 5.0).run(Control(watchdog), session)
+    assert isinstance(found, engine.Estimate)
+    assert not engine.deals_unbuilt(state, [0], session)
+    assert isinstance(tasks.Approximate(state, target, [1], 0.05, 0.0).run(Control(watchdog), session),
+                      engine.Estimate)
+
+
 def test_in_process_runs_the_task_before_submit_returns():
     runner = InProcessRunner()
     done = runner.submit(Do("pid"))

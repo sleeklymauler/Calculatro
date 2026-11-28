@@ -25,6 +25,9 @@ class Limits:
     exact: float = 30.0  # each odds value's last try, after every other value's first
     search: float = 30.0  # a best-discard search
     search_estimate: float = 5.0  # a search given up on, answering from estimates
+    # More for an estimate that first builds the sampler of deals it draws from (engine.deals_unbuilt), once a
+    # session: about 2 s for The House's first hand sorted both ways, which would leave none of `approx` to draw.
+    deals: float = 10.0
 
 
 LIMITS = Limits()
