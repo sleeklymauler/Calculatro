@@ -401,6 +401,33 @@ Recorded so they aren't retried blindly:
   rule it out, and it saved about 3%.
 - **Dropping every live part that implies another** (checked per
   requirement, at each memo miss): 7% fewer positions, 4× slower.
+- **Running on PyPy instead of CPython** (tried 2026-12-04 with PyPy 8.1.1,
+  Python 3.12). A profile looked promising: about 96% of the time is the
+  engine's own Python code and the built-ins it calls (`ways`, `_layout`,
+  `dict.get`, `list.append`), under 2% is `Fraction` and `math`, and the
+  counts fit in 64 bits, so PyPy's slow big integers never come into it.
+  Running took lowering `requires-python` to 3.12 and adding
+  `from __future__ import annotations` (3.14 evaluates annotations lazily),
+  and `lupa` doesn't build on PyPy, so the Lua tests would still need
+  CPython. `gc_paused` had to do nothing on PyPy: without reference
+  counting, all garbage waits for the collector, and with it paused, peaks
+  reached 5.6 GB where CPython needs 150 MB. All 745 scenarios gave the same
+  results. In one process, those over 50 ms were about 1.8–2× faster (up to
+  3.8×), and 128 small ones got slower, all still under 13 ms. With 4
+  worker processes under the default 2 GB limit, the gain was only
+  1.3–1.45×. The catch is memory: a PyPy process keeps a few hundred MB
+  after a calculation (`gc.collect()` brought one from 1.1 GB down to only
+  424 MB, where CPython went from 188 MB to 26 MB). So the workers kept about
+  2.5× as much, often went over the quarter of the limit a worker may keep
+  between tasks, and were replaced 31 times instead of 4, each losing its
+  caches and its JIT's warm-up. The watchdog's memory limit also assumes a
+  stopped calculation gives its memory back to Windows as it unwinds (see
+  `process.memory_used`). Tuning PyPy's collector didn't help: collecting more often
+  (`PYPY_GC_MAJOR_COLLECT=1.4`) saved 15–25% of the memory but brought the
+  workers' gain down to 1.2×, and a heap cap (`PYPY_GC_MAX`) let the process
+  grow past it, then crashed the interpreter (a fatal RPython error, not a
+  `MemoryError`). A gain that small wasn't worth a second interpreter, a
+  bigger release and staying on Python 3.12.
 
 ## Ideas not yet tried
 
