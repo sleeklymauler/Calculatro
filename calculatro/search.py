@@ -12,7 +12,8 @@ a choice out (engine.can_miss). The engine's work is shared between the discards
 (engine.Reuse), since they all draw from the same unseen cards. The best
 choices are then expanded into concrete discards, one for each distinct set
 of cards the player could throw away (identical cards are one), ordered by
-Search.options.
+Search.options. Keeping the hand wins every tie: a discard is only worth
+spending if it does better (_keep_if_tied).
 
 Card queries (best_card_discards) only look at whether each kept card
 matches, so their groups are matching, non-matching and face-down cards,
@@ -79,6 +80,14 @@ class Search:
     estimated: Estimated | None = None  # the options are the best by estimates, not certainly the best
 
 
+def _keep_if_tied(winners: list[tuple[int, ...] | None]) -> list[tuple[int, ...] | None]:
+    """The choices to answer with, of those tied for the best odds: keeping the
+    hand alone if it's one of them (None), since a discard that does no better
+    is wasted. Without this a target that can't be made (0% whatever is thrown
+    away) answered with every distinct discard, hundreds of them."""
+    return [None] if None in winners else winners
+
+
 type Estimator = Callable[[list[int], CancelFlag | None, float], Estimate | Fraction]
 
 
@@ -122,6 +131,7 @@ def best_discards(state: GameState, target: Target, cancel: CancelFlag | None = 
     always the forced card. Without discards left, a hand played to throw cards
     away does the same, as long as another hand is left to play after it
     (`can_redraw`); otherwise only keeping is an option.
+    Keeping the hand wins a tie (_keep_if_tied).
     Raises engine.Cancelled soon after `cancel` is set, with what it has
     found by then in `progress`. `session`: see engine.Session.
     """
@@ -191,14 +201,15 @@ def best_discards(state: GameState, target: Target, cancel: CancelFlag | None = 
             winners.append(choices[j])
     assert best is not None  # the discard whose low is the floor is reached, and has exact odds
 
-    options = {tuple(sorted(o)) for counts in winners for o in _expand(hand, groups, counts, forced)}
+    options = {tuple(sorted(o)) for counts in _keep_if_tied(winners) for o in _expand(hand, groups, counts, forced)}
     return Search(sorted((list(o) for o in options), key=lambda o: _order(hand, o)), best)
 
 
 def best_card_discards(state: GameState, query: CardQuery, cancel: CancelFlag | None = None,
                        progress: Progress | None = None, session: Session | None = None) -> Search:
     """The discards (or keeping the hand) with the best odds of a final hand
-    satisfying `query`, under the same rules as best_discards.
+    satisfying `query`, under the same rules as best_discards (keeping the hand
+    winning a tie).
 
     The odds only look at whether a kept card matches the query (under each
     set of rules it may be judged under, `_rule_sets`), or that it's face
@@ -233,7 +244,8 @@ def best_card_discards(state: GameState, query: CardQuery, cancel: CancelFlag | 
             winners.append(counts)
     assert best is not None  # `choices` has keeping the hand at least
 
-    options = {tuple(sorted(o)) for counts in winners for o in _expand(hand, group_list, counts, forced)}
+    options = {tuple(sorted(o)) for counts in _keep_if_tied(winners)
+               for o in _expand(hand, group_list, counts, forced)}
     return Search(sorted((list(o) for o in options), key=lambda o: _order(hand, o)), best)
 
 
@@ -328,9 +340,11 @@ def choice_odds(state: GameState, row: Target | CardQuery, discard: list[int], c
 
 
 def settle(state: GameState, laid: Plan, winners: list[int], best: Fraction, session: Session | None = None) -> Search:
-    """The search's result: the choices `winners` (indices into the plan's), whose odds are `best`."""
+    """The search's result: the choices `winners` (indices into the plan's), whose odds are `best`,
+    keeping the hand alone if it's one of them (_keep_if_tied)."""
     hand = with_usable_evidence(state, None, session or Session()).hand
-    options = {tuple(sorted(o)) for j in winners for o in _expand(hand, laid.groups, laid.choices[j], laid.forced)}
+    chosen = _keep_if_tied([laid.choices[j] for j in winners])
+    options = {tuple(sorted(o)) for counts in chosen for o in _expand(hand, laid.groups, counts, laid.forced)}
     return Search(sorted((list(o) for o in options), key=lambda o: _order(hand, o)), best)
 
 
@@ -350,6 +364,9 @@ def estimated_from(state: GameState, row: Target | CardQuery, laid: Plan, lows: 
 FIRST_SHARE = 0.02  # the most seconds each choice's first estimate gets (estimated_best)
 
 
+KEEP = 0  # the index of keeping the hand in a search's `choices`
+
+
 def estimated_best(progress: Progress, cancel: CancelFlag | None = None, seconds: float = 5.0) -> Search | None:
     """The best discards by estimates, for a search given up on, from what it
     had found (`progress`); None if it hadn't got as far as the choices.
@@ -360,13 +377,18 @@ def estimated_best(progress: Progress, cancel: CancelFlag | None = None, seconds
     choice twice the time the round before did. After each, those whose
     likely range falls below another's are dropped, and then all but the
     half of those estimated with the highest upper bounds (those known
-    exactly cost nothing to keep), so each round takes about as long,
-    until one is left or the next round wouldn't fit in about `seconds`.
+    exactly cost nothing to keep, and keeping the hand stays to be compared),
+    so each round takes about as long, until one is left or the next round
+    wouldn't fit in about `seconds`.
     Those `Progress.shared` covers (where the hand's sorts tell about
     face-down cards) are estimated together in each round, from the same
     deals, in the time they'd have had between them.
     The best is the one with the highest likely lower bound (or exact odds),
-    so that one estimated from a few lucky samples can't win; with every
+    so that one estimated from a few lucky samples can't win. But keeping the
+    hand, while it's still in the running, is the answer unless that lower
+    bound is above keeping's likely upper bound: a discard has to be clearly
+    better to be worth spending, as it has to be strictly better for the
+    exact search (_keep_if_tied). Then, with every
     option alike in the cards it throws away (and those of choices tied with
     it exactly), and its range, which is only likely, so the answer is marked
     (`Search.estimated`). Unless every choice it looked at turned out quick to
@@ -402,17 +424,22 @@ def estimated_best(progress: Progress, cancel: CancelFlag | None = None, seconds
             ranges[j], means[j] = (within(found.low), within(found.high)), within(found.mean)
         best_low = max(ranges[j][0] for j in open_)
         open_ = [j for j in open_ if ranges[j][1] >= best_low]
-        guesses = [j for j in open_ if j not in exact]  # those known exactly cost nothing to keep
+        # Those known exactly cost nothing to keep; keeping the hand is what any discard must beat.
+        guesses = [j for j in open_ if j not in exact and j != KEEP]
         if len(guesses) > 1:
             kept = sorted(guesses, key=lambda j: (ranges[j][1], means[j]), reverse=True)[:(len(guesses) + 1) // 2]
-            open_ = [j for j in open_ if j in exact or j in kept]
+            open_ = [j for j in open_ if j in exact or j in kept or j == KEEP]
         left = sum(j not in exact for j in open_)
         per *= 2
         if len(open_) <= 1 or not left or monotonic() + per * left > deadline:
             break
     first = max(open_, key=lambda j: (ranges[j][0], means[j]))
+    if KEEP in open_ and ranges[first][0] <= ranges[KEEP][1]:
+        first = KEEP  # no discard is clearly better
     top = means[first]
     winners = [j for j in open_ if j in exact and exact[j] == top] if first in exact else [first]
+    if KEEP in winners:
+        winners = [KEEP]
     hand = state.hand
     options = {tuple(sorted(o)) for j in winners
                for o in _expand(hand, progress.groups, progress.choices[j], progress.forced)}

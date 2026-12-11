@@ -390,7 +390,7 @@ def test_search_survives_selecting_and_rides_on_payloads(monkeypatch):
         assert not any("search" in p for p in sent)
         release.set()
         wait_for(lambda: sent and "search" in sent[-1])
-        reply = {"nonce": 1, "key": "Pair", "options": [[2]]}
+        reply = {"nonce": 1, "key": "Pair", "options": [[2]], "odds": "100%"}
         assert sent[-1]["search"] == reply and sent[-1]["id"] == "s:2"
         source.queue.append(hand_state(3, selected=(2,)))  # the search's own selection
         wait_for(lambda: sent[-1]["id"] == "s:3" and "targets" in sent[-1])
@@ -424,7 +424,7 @@ def test_new_hand_cancels_search(monkeypatch):
         source.queue.append(hand_state(2, ranks=(9, 9, 5), search=("Pair", 2)))
         wait_for(lambda: sent and "search" in sent[-1])
         assert cancelled.wait(5)  # the cancelled search's thread may not have finished yet
-        assert sent[-1]["search"] == {"nonce": 2, "key": "Pair", "options": [[]]}
+        assert sent[-1]["search"] == {"nonce": 2, "key": "Pair", "options": [[]], "odds": "100%"}
     finally:
         stopped.set()
         t.join(5)
@@ -450,7 +450,7 @@ def test_search_started_again_when_its_basis_changes(monkeypatch):
         wait_for(lambda: calls == ["s:1"])
         source.queue.append(hand_state(2, ranks=(9, 9, 3)))  # the same request, a card changed
         wait_for(lambda: sent and "search" in sent[-1])
-        assert sent[-1]["search"] == {"nonce": 1, "key": "Pair", "options": [[0]]}
+        assert sent[-1]["search"] == {"nonce": 1, "key": "Pair", "options": [[0]], "odds": "100%"}
         assert calls == ["s:1", "s:2"]
     finally:
         stopped.set()
@@ -533,7 +533,7 @@ def test_card_query_search_survives_selecting(monkeypatch, query):
         source.queue.append(asking(2, selected=(0,)))  # while it's searching
         wait_for(lambda: any(p["id"] == "s:2" and "cards" in p for p in sent))
         release.set()
-        reply = {"nonce": 1, "key": query, "options": [[2]]}
+        reply = {"nonce": 1, "key": query, "options": [[2]], "odds": "100%"}
         wait_for(lambda: sent[-1].get("search") == reply)
         source.queue.append(asking(3, selected=(2,), request=None))  # the search's own selection
         wait_for(lambda: sent[-1]["id"] == "s:3" and "cards" in sent[-1])
@@ -864,7 +864,7 @@ def test_search_given_up_answers_from_estimates(monkeypatch):
     stopped, t = watch_thread(source, sent, limits=Limits(search=0.1, search_estimate=0.5))
     try:
         wait_for(lambda: sent and "search" in sent[-1])
-        estimated = {"nonce": 1, "key": "Pair", "options": [[0]],
+        estimated = {"nonce": 1, "key": "Pair", "options": [[0]], "odds": "60.0%",
                      "mark": {"state": "final", "how": "draws", "low": "55.0%", "high": "65.0%", "limit": "time"}}
         assert sent[-1]["search"] == estimated and no_nulls(sent[-1])
         source.queue.append(hand_state(2, selected=(0,), search=("Pair", 2)))

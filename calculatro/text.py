@@ -100,6 +100,9 @@ def format_search(state: GameState, key: str, found: Search | TooSlow) -> str:
     best = found.options[0]
     what = f"discard {' '.join(state.hand[i].short() for i in best)}" if best else "keep the hand"
     more = [f"1 of {len(found.options)} options"] if len(found.options) > 1 else []
+    if not best:  # keeping the hand wins every tie (search._keep_if_tied)
+        more.append("no discard can make it" if found.probability == 0
+                    else "no discard is likely better" if found.estimated else "no discard does better")
     odds = _pct(found.probability).strip()
     if (e := found.estimated) is not None:
         odds += "*"

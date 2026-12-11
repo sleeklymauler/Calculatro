@@ -33,7 +33,7 @@ from .search import Search
 from .state import GameState
 from .worker import TIME, TooSlow
 
-SCHEMA = 9  # `odds_schema` in the mod's core.lua
+SCHEMA = 10  # `odds_schema` in the mod's core.lua
 
 # The panel fits 3 columns (`max_columns` in the mod's tracked.lua; a 4th reaches
 # the HUD sidebar) of 6 rows under the consumables. Target hands and card
@@ -163,7 +163,8 @@ def odds(state: GameState, report: Report | None) -> dict[str, Any]:
 
 def search(key: str, nonce: int, found: Search | TooSlow | None) -> dict[str, Any]:
     """The result of the mod's search request `nonce` for the row `key`: the
-    discards to cycle through, as hand indices (0-based), best first. No
+    discards to cycle through, as hand indices (0-based), best first, and their
+    `odds` (for the popup of "Keep hand": "0%" only if nothing can make it). No
     options if there was nothing to search (`key` isn't tracked), or if it was
     given up on, which its `mark` says (see mark). One given up on that
     answered from estimates has its options, and a `mark` saying so: `{state:
@@ -172,6 +173,8 @@ def search(key: str, nonce: int, found: Search | TooSlow | None) -> dict[str, An
     if isinstance(found, TooSlow):
         return {"nonce": nonce, "key": key, "options": [], "mark": mark(found)}
     out: dict[str, Any] = {"nonce": nonce, "key": key, "options": found.options if found else []}
+    if found is not None and found.options:
+        out["odds"] = percent(found.probability)
     if found is not None and (e := found.estimated) is not None:
         out["mark"] = {"state": "final", "how": DRAWS if e.draws else SAMPLE, "low": percent(e.low),
                        "high": percent(e.high), "limit": e.limit or TIME}

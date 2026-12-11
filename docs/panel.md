@@ -366,8 +366,9 @@ card query (`__main__.search_target`, which looks hands up first: no query's tex
 the request has no kind; `find_best`), in a job of its own. The job is cancelled only when the hand,
 deck, jokers, blind or discards change (`search_basis` ignores the selection, so the search's own
 selection doesn't cancel it) or the row's target does (`search_target`, compared by `report.row_key`: "Any target"'s hands). Its
-result (`overlay.search`: every tied option as 0-based hand indices, best first; no options for an
-untracked key) goes on every payload until then.
+result (`overlay.search`: every tied option as 0-based hand indices, best first, and the best's `odds`; no
+options for an untracked key) goes on every payload until then. Keeping the hand wins every tie, so it's
+then the only option ([probability-model.md](probability-model.md#best-discard)).
 
 A cancelled search runs again if the snapshot still asks for it: the mod sends the request only until
 it's answered or its hand is gone (`check_search`, run before the snapshot), so it's never left
@@ -388,8 +389,10 @@ one click sound). A reply that arrives while it can't search (a Tarot choosing i
 
 Clicking again cycles through the options (`Calculatro.found`) while the hand is the same and it can
 search: the next if the selection is still the last one made, else the first. The title row shows
-"i/n" with several options and "Keep hand" when keeping is the only best; "Calculating..." and
-"Waiting for app" take priority.
+"i/n" with several options and "Keep hand" when keeping is the best; "Calculating..." and
+"Waiting for app" take priority. "Keep hand" has a popup saying why (`search_popup`, from the reply's
+`odds`): "No discard can make this on the next draw." at 0%, else "No discard beats keeping the hand:
+odds 62.5%.".
 
 A search the app gave up on (30 s, or the memory limit) answers from estimates of the discards that
 could still be best ([probability-model.md](probability-model.md#best-discard)), up to 5 s later. Its
@@ -397,7 +400,9 @@ reply has options as usual, and a `mark` with a `how` (`found.estimated`): the t
 an asterisk ("1/3*", "Keep hand*", and "1/1*" for a single discard, which otherwise shows nothing),
 with a popup (`search_popup`): "Approximate", the best's odds ("Odds likely 38.2% to 41.0%.", or one
 value if they're exact), and that it's the best by estimates since comparing every discard exactly
-would take too long or use too much memory (`SEARCH_ESTIMATED`). One that couldn't answer even so
+would take too long or use too much memory (`SEARCH_ESTIMATED`; for "Keep hand*", that no discard is
+likely to beat keeping the hand, `KEEP_ESTIMATED`). A discard from estimates is always clearly better
+than keeping the hand, so the asterisk is only about which discard. One that couldn't answer even so
 (given up before it had its discards) comes with no options and a `mark` without a `how`. It selects
 nothing, and the title row says "Too slow", with a popup saying why (`SEARCH_TOO_SLOW`), until the
 selection changes (`found.gave_up`, `found.selection`). Either way the app remembers the answer until
@@ -405,5 +410,5 @@ selection changes (`found.gave_up`, `found.selection`). Either way the app remem
 
 Buttons are inert outside `SELECTING_HAND`, or with no way left to throw cards away before the last
 hand (`search.can_redraw`/`Calculatro.can_search`: a discard, or a hand played as one with another
-left after it). There's no cap on tied options for now (a hand that already has a Pair ties on dozens
-of discards); revisit if it's a nuisance in play.
+left after it). There's no cap on tied options: since keeping the hand wins a tie, a hand that already
+holds its target answers "Keep hand", not the dozens of discards that keep it too.

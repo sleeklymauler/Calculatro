@@ -275,7 +275,10 @@ discard and draw only, using `evaluate_discard`.
   relabelled (`_relabelled`), nor are they when only cards discarded face down are in the sorts: what's
   left to draw then isn't the same for a rank and the one it would be swapped with. Options are hand indices, so it says which face-down card to throw away.
 - It then expands the best counts into every distinct tied discard (identical cards collapsed, leftmost
-  first), ordered fewest cards, then lowest ranks thrown away, then leftmost.
+  first), ordered fewest cards, then lowest ranks thrown away, then leftmost. But if keeping the hand is
+  one of them, it's the answer alone (`search._keep_if_tied`): a discard that does no better is wasted.
+  So a target nothing can make (0% whatever is thrown away) answers "Keep hand", not every discard, and so
+  does a hand that already holds its target.
 - `tests/test_search.py` checks it against trying every subset.
 - It works out each distinct discard once (`_relabelled`: ranks or suits the target can't tell apart
   are dropped, and relabelled when the patterns are symmetric), bounds "Any target" by its hands' own
@@ -302,7 +305,10 @@ relabelling ranks where the target allows it), so each round draws far more deal
 would alone, and the choices are compared on the same ones. Once a deal is slow to work out (Four Fingers +
 Shortcut), every choice is estimated alone, and so is one the evidence says nothing about. The answer is the one with the highest
 likely lower bound (or exact odds), so that one estimated from a few lucky samples can't win, with
-its options, and marked as from estimates (`Search.estimated`: the best's likely range). It isn't certainly the best, though in the benchmark
+its options, and marked as from estimates (`Search.estimated`: the best's likely range). Keeping the hand is
+held to a stricter test, as in the exact search: it's never dropped with the half whose ranges reach least
+far, and while it's in the running it's the answer unless the best's likely lower bound is above keeping's
+likely upper bound, so a discard by estimates is clearly better than keeping. It isn't certainly the best, though in the benchmark
 scenarios it nearly always is (`benchmark.py --estimates`). If every choice it looked at turned out
 quick to work out exactly (card queries without the hand's sorts), the answer is exact and unmarked.
 `tests/test_search.py` checks it against the exact search, stopped part of the way.

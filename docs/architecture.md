@@ -357,7 +357,7 @@ may be the last session's file, which the app replaces once it answers, so it's 
 ### Shapes
 
 - The odds file never contains `null` (the Lua decoder doesn't support it).
-- The odds file (`odds_schema` 9) answers a snapshot with `{id, pending: true}`, then with its odds as
+- The odds file (`odds_schema` 10) answers a snapshot with `{id, pending: true}`, then with its odds as
   they're found: `partial: true` until the last (an approximation still being refined counts as to
   come). Each row is `{key, keep, discard, trend}`, card rows without `keep`. A value that isn't exact
   odds has a mark beside it, `keep_mark` or `discard_mark` (`overlay.mark`): `{state: "pending"}` with
@@ -369,7 +369,8 @@ may be the last session's file, which the app replaces once it answers, so it's 
   never "0%" or "100%": "<1%", ">99%"). Or `{state: "final", limit: "time"}` (or `"memory"`) with the value `"?"` for one given
   up on with no approximation. A row has no such value (nothing selected) when it has neither.
   `trend` is there only when the comparison is certain: both values exact, or their ranges certain
-  and not overlapping (never from an estimate). A search given up on that answered from estimates has
+  and not overlapping (never from an estimate). A search's answer (`search`) has its `options` and the
+  best one's `odds` (`overlay.percent`, so `"0%"` only when nothing can make it). One given up on that answered from estimates has
   its options and a `mark` like an approximation's, `{state: "final", how, low, high, limit}`, the
   range being the best option's likely odds (`overlay.search`); one that couldn't is answered with
   `options: []` and a `mark` without a `how`.

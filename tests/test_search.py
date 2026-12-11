@@ -9,9 +9,18 @@ from itertools import combinations
 import pytest
 
 from calculatro.cards import parse_query
-from calculatro.engine import Cancelled, Reuse, can_miss, evaluate_discard
+from calculatro.engine import Cancelled, Estimate, Reuse, can_miss, evaluate_discard
 from calculatro.hands import combine, get_target
-from calculatro.search import Progress, _relabelled, best_card_discards, best_discards, estimated_best
+from calculatro.search import (
+    Estimated,
+    Progress,
+    Search,
+    _order,
+    _relabelled,
+    best_card_discards,
+    best_discards,
+    estimated_best,
+)
 from calculatro.state import SUITS, Card, GameState, Joker
 from poker import card
 from search_oracle import cards_of, check
@@ -138,14 +147,31 @@ def test_ties_go_to_fewest_cards_then_lowest_ranks():
 
 
 def test_ties_in_size_keep_higher_ranks():
-    # Only Stone Cards to draw: no discard can make a Pair, so they all tie.
+    hand = [card(14, "Hearts"), card(3, "Spades"), card(9, "Clubs")]
+    options = [[0], [0, 2], [], [2], [0, 1], [1], [1, 2]]
+    assert sorted(options, key=lambda o: _order(hand, o)) == [[], [1], [2], [0], [1, 2], [0, 1], [0, 2]]
+
+
+def test_a_target_no_discard_can_make_only_keeps_the_hand():
+    """B7: with only Stone Cards to draw, no discard can make a Pair. Every discard ties with keeping the hand
+    at 0%, and the answer is keeping it, not all of them."""
     hand = [card(14, "Hearts"), card(3, "Spades"), card(9, "Clubs")]
     deck = [card(5, "Hearts", "m_stone")] * 3
     state = GameState(in_run=True, hand_size=3, discards_left=1, hand=hand, unseen=deck)
     found = best_discards(state, get_target("Pair"))
-    assert found.probability == 0
-    assert found.options[:4] == [[], [1], [2], [0]]
-    assert found.options[4:7] == [[1, 2], [0, 1], [0, 2]]
+    assert found.probability == 0 and found.options == [[]]
+    assert check(state, get_target("Pair")) == [[]]
+    assert best_card_discards(state, parse_query("2+ aces")).options == [[]]
+
+
+def test_discards_tied_with_keeping_the_hand_only_keep_it():
+    """A hand that already holds its target ties with every discard keeping it: none is worth spending."""
+    hand = [card(14, "Hearts"), card(14, "Spades"), card(9, "Clubs"), card(4, "Diamonds")]
+    deck = [card(r, "Clubs") for r in (2, 5, 7, 11)]
+    state = GameState(in_run=True, hand_size=4, discards_left=1, hand=hand, unseen=deck)
+    found = best_discards(state, get_target("Pair"))
+    assert found.probability == 1 and found.options == [[]]
+    assert best_card_discards(state, parse_query("2+ aces")).options == [[]]
 
 
 def test_identical_cards_are_one_option():
@@ -163,9 +189,10 @@ def test_stones_are_one_option():
     # two of them are the same card: throwing either is one option.
     stone = Card(enhancement="m_stone")
     hand = [stone, stone, card(14, "Spades"), card(13, "Diamonds")]
-    state = GameState(in_run=True, hand_size=4, discards_left=1, hand=hand, unseen=[stone] * 4)
+    # Only Aces to draw: anything thrown away draws one, but keeping the hand makes no Pair.
+    state = GameState(in_run=True, hand_size=4, discards_left=1, hand=hand, unseen=[card(14, "Hearts")] * 4)
     options = check(state, get_target("Pair"))
-    assert options[:4] == [[], [0], [3], [2]]
+    assert options[:2] == [[0], [3]] and [1] not in options
 
 
 def test_selection_limit_and_no_discards():
@@ -451,6 +478,48 @@ def test_a_search_records_what_it_found_before_it_was_given_up():
     assert 0 < len(known) < len(progress.choices)
     assert all(progress.lows[j] <= evaluate_discard(state, target, progress.discards[j]).probability
                <= progress.highs[j] for j in known)
+
+
+def estimated_choices(ranges: list) -> Search:
+    """estimated_best over keeping a hand of 5 and throwing away each card alone, each estimated as given
+    (keeping the hand first): a likely range, or exact odds."""
+    state = GameState(in_run=True, hand_size=5, discards_left=1, hand=[card(r, "Spades") for r in (2, 4, 6, 8, 10)],
+                      unseen=[card(14, "Hearts")] * 5)
+    choices = [None, *[tuple(int(g == i) for g in range(5)) for i in range(len(ranges) - 1)]]
+    by_discard = {}
+
+    def estimate(discard, cancel, seconds):
+        return by_discard[tuple(discard)]
+
+    progress = Progress()
+    progress.start(state, [[i] for i in range(5)], None, choices, estimate)
+    for discard, r in zip(progress.discards, ranges):
+        by_discard[tuple(discard)] = r if isinstance(r, Fraction) else Estimate(sum(r) / 2, *r, 1000, True)
+    found = estimated_best(progress, None, 0.2)
+    assert found is not None
+    return found
+
+
+def test_a_search_given_up_keeps_the_hand_unless_a_discard_is_clearly_better():
+    """By estimates, a discard is the answer only if its likely range is above keeping's: one that may be no
+    better isn't worth spending."""
+    found = estimated_choices([(0.40, 0.50), (0.45, 0.55)])
+    assert found.options == [[]] and found.estimated == Estimated(Fraction(2, 5), Fraction(1, 2), True)
+    found = estimated_choices([(0.30, 0.40), (0.45, 0.55)])
+    assert found.options == [[0]] and found.estimated == Estimated(Fraction(9, 20), Fraction(11, 20), True)
+    found = estimated_choices([Fraction(1, 2), (0.45, 0.60)])  # keeping's odds exact
+    assert found.options == [[]] and found.estimated == Estimated(Fraction(1, 2), Fraction(1, 2), True)
+    found = estimated_choices([(0.30, 0.40), Fraction(1, 2), Fraction(1, 2)])  # discards tied exactly
+    assert found.options == [[0], [1]] and found.estimated is not None
+    found = estimated_choices([Fraction(1, 2), Fraction(1, 2), (0.30, 0.40)])  # tied exactly with keeping
+    assert found.options == [[]]
+
+
+def test_a_search_given_up_compares_every_discard_with_keeping_the_hand():
+    """Keeping the hand isn't dropped with the half of the choices whose ranges reach least far, while it still
+    overlaps the best's: every one of these discards may be no better."""
+    found = estimated_choices([(0.40, 0.52), (0.50, 0.60), (0.49, 0.59), (0.48, 0.58), (0.47, 0.57)])
+    assert found.options == [[]]
 
 
 def test_a_search_given_up_before_its_choices_has_no_answer():

@@ -75,7 +75,7 @@ def test_the_best_discard_for_another_row(tmp_path, odds, monkeypatch):
     monkeypatch.setattr(tasks, "best_discards", lambda state, target, *_, **__: Search([[]], Fraction(1)))
     path = state_file(tmp_path, search={"key": "Pair", "nonce": 1})
     _, out, _ = odds(path, "Pair")
-    assert out.splitlines()[-1] == "Best discard for Pair: keep the hand, 100.00%"
+    assert out.splitlines()[-1] == "Best discard for Pair: keep the hand, 100.00% (no discard does better)"
     _, out, _ = odds(path, "Flush")
     assert out.splitlines()[-1] == "Best discard for Flush: no such row is tracked."
 

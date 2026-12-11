@@ -125,7 +125,8 @@ end
 -- `mark`) has no options, and is kept as `gave_up` with the selection then,
 -- for the title row; the button asks again, and the app answers at once. One
 -- it gave up on but answered from estimates has options and a mark with a
--- `how`, kept as `estimated` for the title row. Options that aren't indices
+-- `how`, kept as `estimated` for the title row. The best option's `odds` (a
+-- percent) are kept for the popup of "Keep hand". Options that aren't indices
 -- into the hand are dropped (`valid_options`).
 function Calculatro.receive_search(reply)
     local found = Calculatro.found
@@ -149,7 +150,8 @@ function Calculatro.receive_search(reply)
     local apply = Calculatro.can_search()
     Calculatro.found = { key = searching.key, nonce = searching.nonce, options = options,
                          index = apply and 1 or 0, hand = searching.hand,
-                         estimated = mark and mark.how and mark or nil }
+                         estimated = mark and mark.how and mark or nil,
+                         odds = type(reply.odds) == 'string' and reply.odds or nil }
     if apply then Calculatro.select(options[1], searching.hand) end
 end
 
@@ -167,7 +169,8 @@ end
 -- given up on, "Too slow" and its mark (for the popup), until the selection
 -- changes. Options from estimates have an asterisk, and their mark (for the
 -- popup): "2/3*", "Keep hand*", or "1/1*" for the one discard, which
--- otherwise shows nothing.
+-- otherwise shows nothing. "Keep hand" also returns what its popup says why
+-- with (`{ odds = }`, the app's percent): no discard does better.
 function Calculatro.search_message()
     if Calculatro.searching then return 'Searching...' end
     local found = Calculatro.found
@@ -184,6 +187,6 @@ function Calculatro.search_message()
     local estimated = found.estimated
     local mark = estimated and '*' or ''
     if #found.options > 1 then return found.index .. '/' .. #found.options .. mark, estimated end
-    if #found.options[found.index] == 0 then return 'Keep hand' .. mark, estimated end
+    if #found.options[found.index] == 0 then return 'Keep hand' .. mark, estimated, { odds = found.odds } end
     if estimated then return '1/1*', estimated end
 end

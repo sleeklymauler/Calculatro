@@ -102,9 +102,17 @@ is worth pulling forward if bug reports start arriving, and I2 if step 9 leaves 
     the approximations fill in much sooner.
   - Still slow: the last approximation. Estimates run one at a time, 0.4 to 0.8 s each, so that panel has all of
     them after 18 s, and The House's first hand sorted both ways (30 values) after 15 s. See I2.
-- [ ] **B7** **[low] (seen)** When every choice ties, a best-discard search returns every discard (`search.py:187`, `search.py:236`)
+- [x] **B7** **[low] (seen)** When every choice ties, a best-discard search returns every discard (`search.py:187`, `search.py:236`)
   - For a target that can't be made (0% whatever is thrown away), the options are every distinct discard: over 200 for 8 cards, about 1000 for 11. The panel then shows "1/219".
   - "Keep hand" is first, since options are ordered by size. Consider returning only that when the best odds equal Keep's, or capping the list.
+  - Done (2026-12-11): keeping the hand wins every tie (`search._keep_if_tied`, in the exact searches and the
+    spread one's `settle`), so a target nothing can make, or one the hand already holds, answers "Keep hand"
+    alone. From estimates, a discard has to be clearly better: its likely lower bound above keeping's likely
+    upper bound, and keeping is never dropped while it overlaps (`estimated_best`). 21 benchmark scenarios
+    went from dozens of options to "Keep hand", each at the same odds. Tested in
+    `test_a_target_no_discard_can_make_only_keeps_the_hand`, `test_discards_tied_with_keeping_the_hand_only_keep_it`,
+    `test_a_search_given_up_keeps_the_hand_unless_a_discard_is_clearly_better` and
+    `test_a_search_given_up_compares_every_discard_with_keeping_the_hand`; the brute-force oracle has the same rule.
 - [x] **B8** **[low] (seen)** The hint over a face-down card isn't refreshed when the rules change (`hint.lua:271`)
   - Its key is the observations and the piles' sizes. Selling Pareidolia, or Chicot or Luchador disabling The Mark, changes `only_face_cards()` but not the key, so the box stays as it was until another card is hovered.
   - Not a bug as written: disabling The Mark turns the hand's face-down cards up, and selling Pareidolia
@@ -478,7 +486,10 @@ is worth pulling forward if bug reports start arriving, and I2 if step 9 leaves 
 
 Not findings, and none of them new since the last review except the first two.
 
-- [ ] **I1** Say when a best-discard option doesn't beat keeping the hand (B7)
+- [x] **I1** Say when a best-discard option doesn't beat keeping the hand (B7)
+  - Done (2026-12-11) with B7: the search reply carries the best's `odds` (odds schema 10), and "Keep hand" has a
+    popup: "No discard can make this on the next draw." at 0%, else "No discard beats keeping the hand: odds
+    62.5%."; "Keep hand*" says no discard is likely to beat it. `calculatro odds` says the same. Not yet tried in game.
 - [ ] **I2** A budget for a whole report's exact pass, so 36 slow values don't mean 18 minutes of a busy core for odds the player has stopped looking at
 - [ ] **I3** Look ahead across the remaining discards
 - [ ] **I4** Show a best "discard" as a play when no discards are left, with its side effects (The Ox, The Arm, The Tooth, The Psychic)

@@ -68,15 +68,34 @@ local SEARCH_ESTIMATED = {
     memory = { 'The best discard by estimates:', 'comparing every discard exactly', 'would use too much memory.' },
 }
 
-local function search_popup(mark)
-    if not mark.how then return too_slow_popup(mark, SEARCH_TOO_SLOW) end
-    local text = {}
-    if mark.low and mark.high then
-        text[1] = mark.low == mark.high and string.format('Odds %s.', mark.low)
-            or string.format('Odds likely %s to %s.', mark.low, mark.high)
+-- Or that keeping the hand is the answer by estimates: no discard is clearly
+-- better.
+local KEEP_ESTIMATED = {
+    time = { 'No discard is likely to beat', 'keeping the hand, by estimates:', 'comparing every discard exactly',
+             'would take too long.' },
+    memory = { 'No discard is likely to beat', 'keeping the hand, by estimates:', 'comparing every discard exactly',
+               'would use too much memory.' },
+}
+
+-- The popup of the search's word on the title row (search_message): one
+-- given up on (a `mark` without a `how`), one answered from estimates (with a
+-- `how`), or keeping the hand (`keep`, with the app's `odds`), since no
+-- discard does better: none can make it at all ("0%"), or none beats keeping.
+local function search_popup(mark, keep)
+    if mark and not mark.how then return too_slow_popup(mark, SEARCH_TOO_SLOW) end
+    if mark then
+        local text = {}
+        if mark.low and mark.high then
+            text[1] = mark.low == mark.high and string.format('Odds %s.', mark.low)
+                or string.format('Odds likely %s to %s.', mark.low, mark.high)
+        end
+        local lines = keep and KEEP_ESTIMATED or SEARCH_ESTIMATED
+        for _, line in ipairs(lines[mark.limit] or lines.time) do text[#text + 1] = line end
+        return { name = 'Approximate', text = text }
     end
-    for _, line in ipairs(SEARCH_ESTIMATED[mark.limit] or SEARCH_ESTIMATED.time) do text[#text + 1] = line end
-    return { name = 'Approximate', text = text }
+    if not (keep and keep.odds) then return nil end
+    if keep.odds == '0%' then return { name = 'Keep hand', text = { 'No discard can make this on', 'the next draw.' } } end
+    return { name = 'Keep hand', text = { 'No discard beats keeping the', string.format('hand: odds %s.', keep.odds) } }
 end
 
 -- What an approximation is, by its mark's `how`: its range (certain from
@@ -154,9 +173,9 @@ function Calculatro.panel_model()
         model.message, late = 'Calculating...', true
     end
     if not model.message then
-        local message, mark = Calculatro.search_message()
+        local message, mark, keep = Calculatro.search_message()
         model.message = message
-        model.message_popup = mark and search_popup(mark)
+        model.message_popup = (mark or keep) and search_popup(mark, keep) or nil
     end
     -- Whether a value is still to come and greyed out, and the popup of one given up on.
     local function stale(o, field)
@@ -401,7 +420,7 @@ function Calculatro.definition(model, per)
         message.config.calculatro_value = 'message'
         message.config.calculatro_bounce = BOUNCING[model.message] or false
         local message_cell = cell(message_w, 'cr', message)
-        if model.message_popup then  -- a search given up on
+        if model.message_popup then  -- the search's word: given up on, from estimates, or keeping the hand
             message_cell.config.id, message_cell.config.collideable = 'calculatro_message', true
             message_cell.config.calculatro_popup = model.message_popup
         end

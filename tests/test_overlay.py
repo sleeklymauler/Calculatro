@@ -1192,7 +1192,10 @@ def test_search_from_estimates_marks_its_options(lua, tmp_path):
     assert click(lua, "calculatro_search_Pair")  # cycles as usual
     mod.update(0.1)
     assert message(rt) == "2/2*" and selected(rt) == [1]
-    for options, word in (([[2]], "1/1*"), ([[]], "Keep hand*")):
+    for options, word, why in (
+            ([[2]], "1/1*", ["The best discard by estimates:", "comparing every discard exactly"]),
+            ([[]], "Keep hand*", ["No discard is likely to beat", "keeping the hand, by estimates:",
+                                  "comparing every discard exactly"])):
         mod.found = None
         assert click(lua, "calculatro_search_Pair")
         nonce = read_state(tmp_path).search[1]
@@ -1203,8 +1206,9 @@ def test_search_from_estimates_marks_its_options(lua, tmp_path):
         mod.update(0.1)
         assert message(rt) == word
         popup = rt.execute(TOO_SLOW_POPUP)(mod, find(rt, "calculatro_message").config.calculatro_popup)
-        assert [t.split("@")[0] for t in rt.execute(TEXTS)(popup).values()][1::3] == [
-            "Odds 60.0%.", "would use too much memory."]
+        lines = [t.split("@")[0] for t in rt.execute(TEXTS)(popup).values()]
+        assert lines == ["Approximate", "Odds 60.0%.", *why, "would use too much memory."]
+        assert all(len(line) <= 31 for line in lines)
 
 
 def test_new_round_drops_the_last_rounds_odds(lua, tmp_path):
@@ -2090,13 +2094,33 @@ def test_search_button_cycles_through_options(lua, tmp_path):
     assert read_state(tmp_path).search == ("Three of a Kind", 2) and message(rt) == "Searching..."
 
 
-def test_search_keeping_the_hand(lua, tmp_path):
+def test_search_keeping_the_hand_says_why(lua, tmp_path):
+    """"Keep hand" has a popup: no discard beats keeping, or none can make it at all."""
+    rt, mod = lua
+    search_ready(lua, tmp_path)
+    for odds, why in ((Fraction(5, 8), ["No discard beats keeping the", "hand: odds 62.5%."]),
+                      (Fraction(0), ["No discard can make this on", "the next draw."])):
+        mod.found = None
+        click(lua, "calculatro_search_Pair")
+        state = read_state(tmp_path)
+        payload = app_payload(tmp_path)
+        payload["search"] = overlay.search(*state.search, Search([[]], odds))
+        write_payload(tmp_path, payload)
+        mod.update(0.1)
+        assert selected(rt) == [] and message(rt) == "Keep hand"
+        popup = rt.execute(TOO_SLOW_POPUP)(mod, find(rt, "calculatro_message").config.calculatro_popup)
+        lines = [t.split("@")[0] for t in rt.execute(TEXTS)(popup).values()]
+        assert lines == ["Keep hand", *why] and all(len(line) <= 31 for line in lines)
+
+
+def test_search_discarding_has_no_popup(lua, tmp_path):
+    """Only keeping the hand says why: a discard's odds are on its row."""
     rt, mod = lua
     search_ready(lua, tmp_path)
     click(lua, "calculatro_search_Pair")
-    reply_search(tmp_path, [[]])
+    reply_search(tmp_path, [[0], [1]])
     mod.update(0.1)
-    assert selected(rt) == [] and message(rt) == "Keep hand"
+    assert message(rt) == "1/2" and find(rt, "calculatro_message") is None
 
 
 def test_search_options_outside_the_hand_dropped(lua, tmp_path):

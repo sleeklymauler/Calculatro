@@ -11,7 +11,8 @@ from calculatro.state import GameState
 
 
 def brute_force(state: GameState, target, evaluate=evaluate_discard) -> tuple[Fraction, set]:
-    """The best odds over every discard, and the tied discards as multisets of the cards thrown away."""
+    """The best odds over every discard, and the tied discards as multisets of the cards thrown away:
+    only keeping the hand if it's one of them, since a discard that does no better is wasted."""
     forced = state.forced if state.bell else None
     others = [i for i in range(len(state.hand)) if i != forced]
     limit = min(state.select_limit, len(state.hand)) if state.discards_left > 0 or state.hands_left > 1 else 0
@@ -26,6 +27,8 @@ def brute_force(state: GameState, target, evaluate=evaluate_discard) -> tuple[Fr
                 discards.append(list(subset))
     odds = [(evaluate(state, target, d).probability, d) for d in discards]
     best = max(p for p, _ in odds)
+    if odds[0][0] == best:  # keeping the hand
+        return best, {cards_of(state, [])}
     return best, {cards_of(state, d) for p, d in odds if p == best}
 
 
