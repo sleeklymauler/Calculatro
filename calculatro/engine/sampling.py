@@ -15,7 +15,6 @@ from functools import cached_property
 from itertools import accumulate
 from math import sqrt
 from random import Random
-from threading import Event
 from time import monotonic
 
 from ..cards import CardQuery
@@ -23,7 +22,7 @@ from ..hands import ClassKey, Target, card_key
 from ..posterior import Branch, Deals
 from ..rules import Rules
 from ..state import Card, GameState
-from .counting import Cancelled, Reuse, _checker, _target_test, flipped_by_mark
+from .counting import CancelFlag, Cancelled, Reuse, _checker, _target_test, flipped_by_mark
 from .discarding import (
     _bell_for,
     _counts_towards,
@@ -103,7 +102,7 @@ def _sampled(sample: Callable[[], float], check: Callable[[], None], seconds: fl
 class _Until:
     """A `cancel` for the engine that's set once `cancel` is, or `deadline` (monotonic) has passed."""
 
-    def __init__(self, cancel: Event | None, deadline: float):
+    def __init__(self, cancel: CancelFlag | None, deadline: float):
         self.cancel, self.deadline = cancel, deadline
 
     def is_set(self) -> bool:
@@ -116,7 +115,7 @@ DEAL_SHARE = 200  # an estimate gives each deal's exact odds 1/DEAL_SHARE of its
 
 
 def _estimate(state: GameState, discard: list[int], classes: Callable[[Card], object],
-              odds: Callable[[GameState, Event | _Until | None], Fraction], cancel: Event | None,
+              odds: Callable[[GameState, CancelFlag | None], Fraction], cancel: CancelFlag | None,
               seconds: float, session: Session, hands: Callable[[GameState], Callable[[Random], bool]] | None = None
               ) -> Estimate | None:
     """The odds of discarding `discard` estimated from deals of the face-down
@@ -213,7 +212,7 @@ class SharedDeals:
 
     def __init__(self, state: GameState, discards: list[list[int]],
                  key_of: Callable[[list[int]], Callable[[Branch, tuple], tuple]],
-                 odds: Callable[[GameState, list[int], Event | _Until | None, Reuse], Fraction], session: Session):
+                 odds: Callable[[GameState, list[int], CancelFlag | None, Reuse], Fraction], session: Session):
         self.state, self.discards, self.odds = state, discards, odds
         self.session = session
         self.covers: set[int] = set()
@@ -232,7 +231,7 @@ class SharedDeals:
         self.resolve: Callable[[Branch], GameState] | None = None
         self.cap: float | None = None  # the most seconds a deal's exact odds may take, set by the first run
 
-    def run(self, which: Iterable[int], cancel: Event | None, seconds: float) -> dict[int, Estimate]:
+    def run(self, which: Iterable[int], cancel: CancelFlag | None, seconds: float) -> dict[int, Estimate]:
         """Estimates of the discards `which` (those this covers), from deals drawn in about `seconds`."""
         start = monotonic()
         which = [j for j in which if j in self.covers]
@@ -248,7 +247,8 @@ class SharedDeals:
         deadline = monotonic() + max(seconds / 4, seconds - (monotonic() - start))
         if self.cap is None:
             self.cap = max(DEAL_SLOW, seconds / DEAL_SHARE)
-        cap = self.cap
+        cap, resolve = self.cap, self.resolve
+        assert resolve is not None  # set with the deals
         for j in which:
             self.stats.setdefault(j, [0, 0.0, 0.0])
         while which:
@@ -260,7 +260,7 @@ class SharedDeals:
                 p = self.seen.get(key)
                 if p is None:
                     if resolved is None:
-                        resolved = self.resolve(branch)
+                        resolved = resolve(branch)
                     try:
                         p = float(self.odds(resolved, self.discards[j], _Until(cancel, monotonic() + cap),
                                             self.reuse))
@@ -298,7 +298,7 @@ def _margin(n: float, total: float, squares: float) -> float:
 def shared_discards(state: GameState, target: Target, discards: list[list[int]],
                     session: Session | None = None) -> SharedDeals:
     """SharedDeals for estimating `discards`' odds of `target` (estimate_discard's)."""
-    def odds(resolved: GameState, discard: list[int], until: Event | _Until | None, reuse: Reuse) -> Fraction:
+    def odds(resolved: GameState, discard: list[int], until: CancelFlag | None, reuse: Reuse) -> Fraction:
         return _evaluate_discard(resolved, target, discard, until, reuse).probability
 
     test = _counts_towards(target, state)
@@ -313,7 +313,7 @@ def shared_discards(state: GameState, target: Target, discards: list[list[int]],
 def shared_cards(state: GameState, query: CardQuery, discards: list[list[int]],
                  session: Session | None = None) -> SharedDeals:
     """SharedDeals for estimating `discards`' odds of meeting `query` (estimate_cards')."""
-    def odds(resolved: GameState, discard: list[int], until: Event | _Until | None, reuse: Reuse) -> Fraction:
+    def odds(resolved: GameState, discard: list[int], until: CancelFlag | None, reuse: Reuse) -> Fraction:
         return _evaluate_cards(resolved, query, discard).probability
 
     def key_of(discard: list[int]) -> Callable[[Branch, tuple], tuple]:
@@ -322,13 +322,13 @@ def shared_cards(state: GameState, query: CardQuery, discards: list[list[int]],
 
 
 
-def estimate_discard(state: GameState, target: Target, discard: list[int], cancel: Event | None = None,
+def estimate_discard(state: GameState, target: Target, discard: list[int], cancel: CancelFlag | None = None,
                      seconds: float = 1.0, most: int = DRAW_SAMPLES, session: Session | None = None) -> Estimate:
     """evaluate_discard's odds estimated in about `seconds`: from deals of the
     face-down cards the hand's sorts tell about (_estimate), or where they
     tell about none here, from final hands drawn at random (_estimate_draws,
     at most `most`). Raises Cancelled soon after `cancel` is set."""
-    def odds(resolved: GameState, until: Event | _Until | None) -> Fraction:
+    def odds(resolved: GameState, until: CancelFlag | None) -> Fraction:
         return _evaluate_discard(resolved, target, discard, until, None).probability
 
     classes = _rule_classes(state, discard, _counts_towards(target, state))
@@ -339,7 +339,7 @@ def estimate_discard(state: GameState, target: Target, discard: list[int], cance
 
 
 
-def _estimate_draws(state: GameState, target: Target, discard: list[int], cancel: Event | None,
+def _estimate_draws(state: GameState, target: Target, discard: list[int], cancel: CancelFlag | None,
                     seconds: float, most: int = DRAW_SAMPLES, session: Session | None = None) -> Estimate:
     """evaluate_discard's odds without the hand's sorts (`_evaluate_discard`'s),
     estimated from final hands drawn at random (_final_hands): the share that
@@ -456,10 +456,10 @@ class _FinalHands:
 
 
 
-def estimate_cards(state: GameState, query: CardQuery, discard: list[int], cancel: Event | None = None,
+def estimate_cards(state: GameState, query: CardQuery, discard: list[int], cancel: CancelFlag | None = None,
                    seconds: float = 1.0, session: Session | None = None) -> Estimate | None:
     """evaluate_cards's odds estimated as estimate_discard's."""
-    def odds(resolved: GameState, until: Event | None) -> Fraction:
+    def odds(resolved: GameState, until: CancelFlag | None) -> Fraction:
         return _evaluate_cards(resolved, query, discard).probability
 
     return _estimate(state, discard, _rule_classes(state, discard, query.filter.test), odds, cancel, seconds,
@@ -468,7 +468,7 @@ def estimate_cards(state: GameState, query: CardQuery, discard: list[int], cance
 
 
 def can_miss(state: GameState, target: Target, discard: list[int], rng: Random, tries: int = 200,
-             cancel: Event | None = None, session: Session | None = None) -> bool:
+             cancel: CancelFlag | None = None, session: Session | None = None) -> bool:
     """Whether a draw that makes none of `target`'s hands was found, so that the
     odds after discarding `discard` are certainly below 1. False proves nothing.
 

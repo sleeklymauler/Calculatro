@@ -17,9 +17,11 @@ RULE_JOKERS = {
 }
 
 
-class _Joker(Protocol):
-    key: str
-    debuff: bool
+class _Joker(Protocol):  # read-only, as state.Joker's frozen fields are
+    @property
+    def key(self) -> str: ...
+    @property
+    def debuff(self) -> bool: ...
 
 
 @dataclass(frozen=True)

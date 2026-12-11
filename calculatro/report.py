@@ -242,7 +242,7 @@ class _Builder:
         if row is not self.combined:
             return None
         each = [interval(self.value(t, discard)) or (Fraction(0), Fraction(1)) for t in self.targets]
-        low, high = max(lo for lo, _ in each), min(Fraction(1), sum(hi for _, hi in each))
+        low, high = max(lo for lo, _ in each), min(Fraction(1), sum((hi for _, hi in each), Fraction(0)))
         return (low, high) if (low, high) != (0, 1) else None
 
     def value(self, row: Target | CardQuery, discard: list[int]) -> Value:

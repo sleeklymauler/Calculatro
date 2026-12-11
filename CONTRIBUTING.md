@@ -30,7 +30,7 @@ You need Windows, Balatro with the [Lovely injector](https://github.com/ethangre
 which installs Python 3.14 if you don't have it. The scripts run in Windows PowerShell 5.1 (built into Windows) or
 PowerShell 7.
 
-1. Clone the repository and install the app with its dev tools (`pytest`, `lupa`, `ruff`) into `.venv`, at the
+1. Clone the repository and install the app with its dev tools (`pytest`, `lupa`, `ruff`, `ty`) into `.venv`, at the
    versions `uv.lock` pins:
    ```pwsh
    git clone https://github.com/sleeklymauler/Calculatro.git
@@ -76,6 +76,7 @@ uv run pytest                            # everything but the performance timing
 uv run pytest -n0 tests\test_engine.py   # a few tests, without starting the workers
 uv run pytest -m fuzz                    # random states against brute force (--fuzz-seeds N for more)
 uv run ruff check .                      # lint (--fix applies the safe fixes)
+uv run ty check                          # type check the app (calculatro/; not the tests)
 ```
 
 The tests run in parallel with `pytest-xdist`. In VS Code's test explorer, a full run fails with
@@ -118,8 +119,8 @@ Run them before and after changing the engine or the search. See [docs/performan
 
 ## Pull requests
 
-- Keep each one to one change, with tests for it, and `pytest` and `ruff check .` passing. [CI](.github/workflows/ci.yml)
-  runs both on every pull request, the tests on Python 3.14.
+- Keep each one to one change, with tests for it, and `pytest`, `ruff check .` and `ty check` passing.
+  [CI](.github/workflows/ci.yml) runs them on every pull request, the tests on Python 3.14.
 - Update AGENTS.md, the README or `docs/` when you change what they describe.
 
 ## Releases

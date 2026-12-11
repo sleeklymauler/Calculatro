@@ -22,6 +22,8 @@ jobs:
       - run: uv sync --locked
       - name: Lint
         run: uv run --no-sync ruff check --output-format=github .
+      - name: Type check
+        run: uv run --no-sync ty check --output-format=github
       - name: Test
         run: uv run --no-sync pytest
       - name: Build

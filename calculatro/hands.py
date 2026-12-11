@@ -297,7 +297,7 @@ def _minimal(patterns: tuple[Pattern, ...]) -> tuple[Pattern, ...]:
     return tuple(a for i, a in enumerate(unique) if not dropped >> i & 1)
 
 
-def combine(targets: list[Target]) -> Target:
+def combine(targets: Sequence[Target]) -> Target:
     """A target satisfied when any of `targets` is (e.g. Three of a Kind OR Full House)."""
     if len(targets) == 1:
         return targets[0]
@@ -417,7 +417,7 @@ def relabelling(target: Target, rules: Rules, marked: bool, check: Callable[[], 
     blind_to_ranks = not marked and all((t, s) in req.keys for req in reqs for _, s in req.keys for t in RANKS)
     plain = Relabelling(blind_to_ranks, blind_to_suits, None, ())
 
-    def shape(pattern: Pattern, swap: Callable[[ClassKey], ClassKey] = lambda k: k) -> frozenset:
+    def shape(pattern: Pattern, swap: Callable[[ClassKey], object] = lambda k: k) -> frozenset:
         return frozenset(Counter((frozenset(swap(plain.label(k)) for k in req.keys), req.need)
                                  for req in pattern).items())
 
@@ -425,7 +425,7 @@ def relabelling(target: Target, rules: Rules, marked: bool, check: Callable[[], 
 
     def symmetric(blocks: list[list], axis: int) -> bool:
         """Whether swapping any two ranks (axis 0) or suits (1) in a block maps the patterns onto themselves."""
-        def swapper(a: object, b: object) -> Callable[[ClassKey], ClassKey]:
+        def swapper(a: object, b: object) -> Callable[[ClassKey], object]:
             check()
             return lambda k: tuple((b if x == a else a if x == b else x) if i == axis else x
                                    for i, x in enumerate(k))
@@ -446,4 +446,7 @@ def relabelling(target: Target, rules: Rules, marked: bool, check: Callable[[], 
     return found
 
 
-relabelling.cache_clear = _relabellings.clear  # for engine.clear_caches, as a functools cache's
+def clear_relabellings() -> None:
+    """Empty relabelling's cache (for engine.clear_caches, with the functools caches)."""
+    with _relabellings_lock:
+        _relabellings.clear()

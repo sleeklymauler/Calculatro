@@ -76,3 +76,4 @@ def clear_caches() -> None:
         for value in vars(module).values():
             if hasattr(value, "cache_clear"):
                 value.cache_clear()
+    hands.clear_relabellings()

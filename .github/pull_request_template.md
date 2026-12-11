@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] `pytest` and `ruff check .` pass
+- [ ] `pytest`, `ruff check .` and `ty check` pass
 - [ ] Tested in game (for changes to the mod or the panel)
 - [ ] Schemas bumped on both sides, if the state or odds JSON changed
 - [ ] Performance tests run, if the engine or the search changed (`pytest -m perf`)

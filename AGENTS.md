@@ -19,6 +19,9 @@ syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bas
   `--fuzz-seeds N --fuzz-base B` for others). Run it after changing the engine or the search.
 - Lint: `uv run ruff check .` (`--fix` applies the safe fixes, including import sorting). Configured in
   `pyproject.toml`; there's no formatter.
+- Type check: `uv run ty check` (`calculatro/` only, checked as on Windows; configured in `pyproject.toml`).
+  Narrow with an `assert` saying why a value is set, or a `cast` where a task's result comes back as `object`;
+  keep `# ty: ignore[rule]` (with the reason) to the engine's innermost loops.
 - Performance: `uv run python tests/perf/benchmark.py` (timings; `-k` filters, `--compare tests/perf/baseline.json`)
   and `uv run pytest -m perf` (exact results and timings; needs the git-ignored
   `tests/perf/baseline.json`, from `benchmark.py --save`). Run them before and after changing the
@@ -30,10 +33,10 @@ syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bas
   text (the game's by default, or a bug report's `state.json`).
 - Build a release: `powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1`.
 
-No runtime dependencies; `pytest`, `lupa` and `ruff` are dev-only.
+No runtime dependencies; `pytest`, `lupa`, `ruff` and `ty` are dev-only.
 
 **On Linux** (as in many cloud agents' sandboxes) the same `uv run` commands work, but the app
-can't run. Every test file collects and `ruff` works, but about 110 tests of Windows behaviour fail:
+can't run. Every test file collects, `ruff` and `ty` work, but about 110 tests of Windows behaviour fail:
 all of `test_process` (it calls `kernel32`), the LuaJIT cases of the mod's file access in
 `test_state` and `test_overlay` (`[luajit]`, and those using the `luajit` or `threaded` fixture) (Windows' wide functions through the FFI), and `test_log`'s Windows
 paths and game start. Everything else passes, including the app's main loop (`test_watch`) and the

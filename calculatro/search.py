@@ -165,7 +165,7 @@ def best_discards(state: GameState, target: Target, cancel: Event | None = None,
     if len(target.hands) > 1:
         for j, discard in enumerate(discards):
             each = [odds(get_target(h), discard) for h in target.hands]
-            lows[j], highs[j] = max(each), min(Fraction(1), sum(each))
+            lows[j], highs[j] = max(each), min(Fraction(1), sum(each, Fraction(0)))
     floor = max(lows)
 
     rng = Random(0)  # only decides how quickly a miss is found, never the result
@@ -189,6 +189,7 @@ def best_discards(state: GameState, target: Target, cancel: Event | None = None,
             best, winners = p, [choices[j]]
         elif p == best:
             winners.append(choices[j])
+    assert best is not None  # the discard whose low is the floor is reached, and has exact odds
 
     options = {tuple(sorted(o)) for counts in winners for o in _expand(hand, groups, counts, forced)}
     return Search(sorted((list(o) for o in options), key=lambda o: _order(hand, o)), best)
@@ -230,6 +231,7 @@ def best_card_discards(state: GameState, query: CardQuery, cancel: Event | None 
             best, winners = p, [counts]
         elif p == best:
             winners.append(counts)
+    assert best is not None  # `choices` has keeping the hand at least
 
     options = {tuple(sorted(o)) for counts in winners for o in _expand(hand, group_list, counts, forced)}
     return Search(sorted((list(o) for o in options), key=lambda o: _order(hand, o)), best)
@@ -386,7 +388,7 @@ def estimated_best(progress: Progress, cancel: Event | None = None, seconds: flo
     while True:
         todo = [j for j in open_ if j not in exact]
         covered = [j for j in todo if j in shared.covers] if shared is not None else []
-        both = shared.run(covered, cancel, per * len(covered)) if covered else {}
+        both = shared.run(covered, cancel, per * len(covered)) if shared is not None and covered else {}
         for j in todo:
             found = both.get(j) or estimate(progress.discards[j], cancel, per)
             if isinstance(found, Fraction):
@@ -499,7 +501,7 @@ def _relabelled(state: GameState, target: Target, rules: Rules,
     """
     hand = state.hand
 
-    def counts(discard: list[int]) -> tuple[int, int]:
+    def counts(discard: list[int]) -> tuple[int, int, int]:
         return len(discard), sum(hand[i].hidden for i in discard), sum(hand[i].marked for i in discard)
 
     if (state.bell and bell_matters(target, rules)) or any(o.latent for o in state.observed):

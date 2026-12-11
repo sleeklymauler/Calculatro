@@ -69,7 +69,7 @@ def printed(card: Card | ObservedCard) -> Printed:
     """The printed rank and suit the sort orders a card by; None for a Stone."""
     if card.stone if isinstance(card, ObservedCard) else card.is_stone:
         return None
-    return card.rank_id, card.suit
+    return card.rank_id, card.suit  # ty: ignore[invalid-explicit-return]  # set for any card the sort sees
 
 
 def sortable(card: Card) -> bool:
@@ -424,7 +424,7 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
                 if ways is not None:
                     ways.setdefault(state, []).append((before, v, w))
         layer = following
-        if trace is not None:
+        if trace is not None and ways is not None:  # (ways with the trace)
             trace[-1].layers.append(ways)
 
     found: dict[tuple, list] = {}
@@ -581,6 +581,7 @@ def _walked(s: _Setup, chain: list[int], label: Label | None, check: Callable[[]
             ways[i], picked[i] = merged, paths
 
     steps = 0
+    symbol_context = symmetry.context if symmetry is not None else {}  # (no symbols without a symmetry)
     current: Hashable | None = None
     for t, v in enumerate(walk):
         check()
@@ -589,7 +590,7 @@ def _walked(s: _Setup, chain: list[int], label: Label | None, check: Callable[[]
             part = 1
             if symbols[t] != current:
                 if current is not None:
-                    close(symmetry.context.get(current))
+                    close(symbol_context.get(current))
                 current = symbols[t]
         for i in reversed(range(n)):  # the highest first, so the card goes in one slot at most
             here = ways[i]
@@ -614,7 +615,7 @@ def _walked(s: _Setup, chain: list[int], label: Label | None, check: Callable[[]
             if last[i] <= t and here:  # dead: slot i can't be filled any more
                 ways[i], picked[i] = {}, {}
     if current is not None:
-        close(symmetry.context.get(current))
+        close(symbol_context.get(current))
 
     out = []
     for sig, w in ways[n].items():
@@ -653,7 +654,7 @@ class Deals:
             self._back.append(back)
 
     @staticmethod
-    def _table(weighted: list[tuple[object, Fraction]]) -> tuple[list, list[float]]:
+    def _table[T](weighted: list[tuple[T, Fraction]]) -> tuple[list[T], list[float]]:
         """The items, and their cumulative weights as a share of the total, for bisect."""
         total = sum((w for _, w in weighted), Fraction(0))
         running, cumulative = Fraction(0), []
@@ -663,7 +664,7 @@ class Deals:
         return [item for item, _ in weighted], cumulative
 
     @staticmethod
-    def _pick(table: tuple[list, list[float]], rng: Random) -> object:
+    def _pick[T](table: tuple[list[T], list[float]], rng: Random) -> T:
         items, cumulative = table
         return items[min(bisect(cumulative, rng.random()), len(items) - 1)]
 
@@ -788,7 +789,8 @@ def windows(observations: Sequence[Observation], observed: Sequence[ObservedCard
 
 
 def _side_by_side(places: Sequence[int | None]) -> bool:
-    return None not in places and max(places) - min(places) == len(places) - 1
+    known = [p for p in places if p is not None]
+    return len(known) == len(places) and max(known) - min(known) == len(known) - 1
 
 
 def _uniform(s: _Setup, slots: Sequence[int], values: Sequence[int], ids: frozenset[int],

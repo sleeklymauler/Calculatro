@@ -108,6 +108,7 @@ class CardQuery:
 
     def accepts(self, k: int) -> bool:
         if self.op == "between":
+            assert self.high is not None  # set with "between"
             return self.count <= k <= self.high
         return {">=": k >= self.count, "<=": k <= self.count, "==": k == self.count}[self.op]
 

@@ -2,6 +2,7 @@
 panel (the game starts it), and `odds` prints them for one state file, for debugging."""
 
 import argparse
+import io
 import os
 import sys
 import time
@@ -234,6 +235,7 @@ class OddsJobs:
             return None
         if self.job.wait(wait):
             finished, self.job = self.job, None
+            assert self.state is not None  # set with the job
             try:
                 return finished.result()
             except Exception as e:
@@ -316,6 +318,7 @@ class SearchJobs:
         """Whether the search has just finished, its result now in `found`."""
         if self.job is None or not self.job.wait(0):
             return False
+        assert self.asked is not None  # set with the job
         _, key, nonce, target = self.asked
         try:
             result = self.job.result()
@@ -485,7 +488,7 @@ def main(argv: list[str] | None = None) -> int:
                            "(default: 1, in this process)")
     args = parser.parse_args(argv)
     # Suit symbols: Windows pipes/redirects default to cp1252.
-    if hasattr(sys.stdout, "reconfigure"):
+    if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
 
     if args.cmd == "odds":

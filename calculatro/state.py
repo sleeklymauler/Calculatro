@@ -340,8 +340,8 @@ class GameState:
             hand=hand,
             unseen=_cards(d.get("unseen")),
             discard=discard,
-            jokers=[Joker(_text(j, "key"), bool(j.get("debuff", False)), bool(j.get("perished", False)))
-                    for j in (d.get("jokers") or []) if j.get("key")],
+            jokers=[Joker(key, bool(j.get("debuff", False)), bool(j.get("perished", False)))
+                    for j in (d.get("jokers") or []) if (key := _text(j, "key"))],
             dna_copies=_number(d, "dna_copies"),
             tracked_hands=_strings(tracked.get("hands")),
             tracked_cards=_strings(tracked.get("cards")),

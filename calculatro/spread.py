@@ -12,6 +12,7 @@ import math
 import queue
 import time
 from fractions import Fraction
+from typing import cast
 
 from . import search, tasks
 from .cards import CardQuery
@@ -116,8 +117,10 @@ class _Spread:
 
     def set_deadline(self) -> float:
         """The search's deadline, set once its first task has started (or finished); inf until then."""
-        if self.deadline is None and (self.first.started is not None or self.first.done()):
-            self.deadline = (self.first.started or time.monotonic()) + self.limits.search
+        first = self.first
+        assert first is not None  # it's asked once a task has started
+        if self.deadline is None and (first.started is not None or first.done()):
+            self.deadline = (first.started or time.monotonic()) + self.limits.search
         return math.inf if self.deadline is None else self.deadline
 
     def each(self, wanted: dict[object, tasks.Task]) -> dict[object, object]:
@@ -141,12 +144,14 @@ class _Spread:
 
     def find(self) -> search.Search:
         state, row, seconds = self.state, self.row, self.limits.search
-        laid = self.each({None: tasks.SearchPlan(state, row, seconds, self.number)})[None]
+        # The tasks' results are as tasks.py's run functions return them.
+        laid = cast(search.Plan, self.each({None: tasks.SearchPlan(state, row, seconds, self.number)})[None])
         self.laid = laid
         count = len(laid.choices)
         self.lows, self.highs = [Fraction(0)] * count, [Fraction(1)] * count
         if isinstance(row, CardQuery):  # every choice is worked out
-            self.exact.update(self.each({j: self.choice(row, laid.discards[j]) for j in range(count)}))
+            found = cast(dict[int, Fraction], self.each({j: self.choice(row, laid.discards[j]) for j in range(count)}))
+            self.exact.update(found)
             best = max(self.exact.values())
             return self.settle([j for j in range(count) if self.exact[j] == best], best)
         keys = laid.keys.get(row.name)
@@ -158,16 +163,17 @@ class _Spread:
             for hand in row.hands:
                 for j, key in enumerate(laid.keys[hand]):
                     wanted.setdefault((hand, key), self.choice(get_target(hand), laid.discards[j]))
-            found = self.each(wanted)
-            keys = found[None]
+            results = self.each(wanted)
+            keys = cast(list[object], results[None])
             for j in range(count):
-                each = [found[hand, laid.keys[hand][j]] for hand in row.hands]
-                self.lows[j], self.highs[j] = max(each), min(Fraction(1), sum(each))
+                each = [cast(Fraction, results[hand, laid.keys[hand][j]]) for hand in row.hands]
+                self.lows[j], self.highs[j] = max(each), min(Fraction(1), sum(each, Fraction(0)))
         return self.best(keys)
 
     def best(self, keys: list[object]) -> search.Search:
         """The exact odds of the choices that could be best, by their upper bounds, highest first."""
         laid, lows, highs, exact = self.laid, self.lows, self.highs, self.exact
+        assert laid is not None  # laid out by `find`
         floor = max(lows)
         best: Fraction | None = None
         known: dict[object, Fraction | None] = {}  # by key; None for one below 1, with 1 found
@@ -206,7 +212,7 @@ class _Spread:
             if p is MEMORY:
                 waiting[:0] = sharing.pop(key)
                 continue
-            known[key] = p
+            known[key] = p = cast(Fraction | None, p)  # a Choice's odds (None for a miss)
             for j in sharing.pop(key):
                 settled(j, p)
             # Those whose upper bound is now below the best found can't be best.
@@ -215,9 +221,11 @@ class _Spread:
             for future in late:
                 del sharing[self.flying[future]]
             self.drop(late)
+        assert best is not None  # the choice whose low is the floor is settled
         return self.settle([j for j, p in exact.items() if p == best], best)
 
     def settle(self, winners: list[int], best: Fraction) -> search.Search:
+        assert self.laid is not None  # laid out by `find`
         return search.settle(self.state, self.laid, winners, best, self.runner.session)
 
     def estimate(self, stopped: TooSlow) -> search.Search | TooSlow:

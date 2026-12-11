@@ -17,8 +17,9 @@ import traceback
 from collections import OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import replace
-from multiprocessing.connection import Connection
-from typing import Any
+from multiprocessing.connection import Connection, PipeConnection
+from multiprocessing.process import BaseProcess
+from typing import Any, cast
 
 from . import process, tasks
 from .engine import Cancelled, Session, clear_caches, evidence_checked, gc_paused, note_evidence
@@ -85,7 +86,7 @@ class Future[T]:
         self._done.wait()
         if self._error is not None:
             raise self._error
-        return self._result  # type: ignore[return-value]
+        return cast(T, self._result)  # None only for a task that returns None
 
     def finish(self, result: T | None = None, error: BaseException | None = None, seconds: float = 0.0) -> bool:
         """The runner's: the task's outcome. Whether it's the first, which stands."""
@@ -110,6 +111,9 @@ class Runner:
         """Start `task` for the job whose control (or plain event, or nothing) `control` is. `priority` is its
         place among the tasks waiting for a worker process (tasks.QUICK and the rest)."""
         raise NotImplementedError
+
+    def resize(self, cores: int, memory_limit: int | None = None) -> None:
+        """Have `cores` worker processes (ProcessRunner); in process, there are none to have."""
 
     def clear_caches(self) -> None:
         """Empty the worker processes' caches (`engine.clear_caches`, which is the app's own)."""
@@ -178,7 +182,7 @@ class _Entry:
 class _Worker:
     """A worker process, as the app sees it."""
 
-    def __init__(self, started: multiprocessing.Process, conn: Connection):
+    def __init__(self, started: BaseProcess, conn: Connection | PipeConnection):
         self.process, self.conn = started, conn
         self.handle: int = started.sentinel  # full access, and unlike a pid never another process's
         self.started = time.monotonic()
@@ -431,14 +435,15 @@ class ProcessRunner(Runner):
             if not waiting or self._closed.is_set():
                 return
             workers = [w for w in self._workers if not w.retiring]
-            taken = all(w.entry is not None and getattr(w.entry.task, "search", None) is not None
-                        and not w.entry.future.done() for w in workers)
+            busy = [(w, w.entry) for w in workers if w.entry is not None]
+            taken = len(busy) == len(workers) and all(getattr(entry.task, "search", None) is not None
+                                                      and not entry.future.done() for _, entry in busy)
             if min(e.asked for e in waiting) + PATIENCE > now:
                 pass  # not yet
-            elif workers and taken and not any(w.entry.moved for w in workers):
-                worker = max(workers, key=lambda w: w.entry.future.started or 0.0)
-                worker.entry.moved = True
-                self._send(worker, ("stop", worker.entry.number, MOVED))
+            elif workers and taken and not any(entry.moved for _, entry in busy):
+                worker, entry = max(busy, key=lambda we: we[1].future.started or 0.0)
+                entry.moved = True
+                self._send(worker, ("stop", entry.number, MOVED))
                 worker.stopping = now
                 return  # the next to wait starts the timer again
             elif not taken:

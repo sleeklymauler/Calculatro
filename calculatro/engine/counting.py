@@ -50,7 +50,7 @@ _union_by_suit.
 import gc
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
@@ -58,7 +58,8 @@ from functools import cache, lru_cache
 from itertools import combinations, product, repeat
 from math import comb, lcm, prod
 from operator import gt
-from threading import Event, Lock
+from threading import Lock
+from typing import Protocol
 
 from ..cards import CardQuery
 from ..hands import WILD, ClassKey, Pattern, Requirement, Target, card_key, disjoint_groups, forced_patterns, suit_keys
@@ -70,9 +71,16 @@ class Cancelled(Exception):
     """Raised when a calculation's `cancel` event is set before it finishes."""
 
 
+class CancelFlag(Protocol):
+    """A calculation's `cancel`: a threading.Event, or anything else that says when to stop (sampling's _Until)."""
+
+    def is_set(self) -> bool: ...
+
+
+
 
 def probability(target: Target, kept: list[Card], pool: list[Card], draws: int,
-                rules: Rules = Rules(), cancel: Event | None = None,
+                rules: Rules = Rules(), cancel: CancelFlag | None = None,
                 marked: int = 0, marked_kept: int = 0, forced: Card | None = None,
                 reuse: Reuse | None = None, windows: Sequence[Marked] = ()) -> Fraction:
     """P(kept + `draws` random cards from `pool` contains `target` under `rules`).
@@ -264,7 +272,7 @@ _gc_was_enabled = False
 
 
 @contextmanager
-def gc_paused() -> Iterator[None]:
+def gc_paused() -> Generator[None]:
     """Pause Python's cyclic garbage collector while any search or job (worker.Job) runs.
 
     A big search creates millions of tuples and frozensets, and the collector
@@ -328,7 +336,7 @@ def _interchangeable(patterns: tuple[Pattern, ...]) -> bool:
 
 
 def _union_by_suit(patterns: tuple[Pattern, ...], kept: list[Card], pool: list[Card], draws: int,
-                   rules: Rules, cancel: Event | None, faces: list[int] | None = None,
+                   rules: Rules, cancel: CancelFlag | None, faces: list[int] | None = None,
                    face_weights: Sequence[tuple[tuple[int, ...], int]] = (), reuse: Reuse | None = None,
                    relabel: bool = True) -> int:
     """Favourable draws for `patterns`, by inclusion-exclusion over suits.
@@ -413,7 +421,7 @@ def _union_by_suit(patterns: tuple[Pattern, ...], kept: list[Card], pool: list[C
 
 
 
-def _cards_within(pattern: Pattern, keys: frozenset[ClassKey], present: set[ClassKey]) -> int:
+def _cards_within(pattern: Pattern, keys: frozenset[ClassKey], present: set[ClassKey] | frozenset[ClassKey]) -> int:
     """Fewest cards with a class in `keys` in a hand of `present` classes that satisfies `pattern`."""
     inner = tuple(req for req in pattern if req.keys <= keys)
     return max((sum(inner[q].need for q in g) for g in _disjoint_groups(inner, present)), default=0)
@@ -421,7 +429,7 @@ def _cards_within(pattern: Pattern, keys: frozenset[ClassKey], present: set[Clas
 
 
 def _favourable(patterns: Sequence[Pattern], masks: list[int], kept: list[Card], pool: list[Card],
-                draws: int, rules: Rules, cancel: Event | None, constraint: Pattern | None = None,
+                draws: int, rules: Rules, cancel: CancelFlag | None, constraint: Pattern | None = None,
                 faces: list[int] | None = None, face_weights: Sequence[tuple[tuple[int, ...], int]] = (),
                 reuse: Reuse | None = None) -> int:
     """Draws of `draws` cards from `pool` after which the satisfied patterns cover every group.
@@ -487,8 +495,8 @@ class _Layout:
     the classes the pool's cards fall into, each pattern's tables, and the
     parts with their transitions (see _search). _layout's comments explain each."""
     every: int
-    patterns: list[Pattern]
-    masks: list[int]
+    patterns: tuple[Pattern, ...]
+    masks: tuple[int, ...]
     c: int | None
     faces: tuple[int, ...] | None
     needs: list[tuple[int, ...]]
@@ -524,7 +532,7 @@ class _Layout:
 
 def _layout(patterns: tuple[Pattern, ...], masks: tuple[int, ...], pool: list[Card], rules: Rules,
             constraint: Pattern | None, faces: tuple[int, ...] | None, reuse: Reuse | None,
-            cancel: Event | None = None) -> _Layout:
+            cancel: CancelFlag | None = None) -> _Layout:
     """The layout of a search for _favourable; from `reuse` if it has one for these.
 
     It loops over the patterns several times, thousands of them for an "any" target with Four Fingers and
@@ -540,13 +548,11 @@ def _layout(patterns: tuple[Pattern, ...], masks: tuple[int, ...], pool: list[Ca
     every = 0
     for mask in masks:
         every |= mask
-    patterns = list(patterns)
-    masks = list(masks)
     c = None  # the constraint's pattern index, while it's unmet
     if constraint is not None:
         c = len(patterns)
-        patterns.append(constraint)
-        masks.append(0)
+        patterns += (constraint,)
+        masks += (0,)
     needs = [tuple(req.need for req in pattern) for pattern in patterns]
     # Requirements of a pattern split into groups that no card still to be
     # drawn counts twice towards; None when the whole pattern is one such group.
@@ -582,6 +588,7 @@ def _layout(patterns: tuple[Pattern, ...], masks: tuple[int, ...], pool: list[Ca
         cls = tuple(members.get(key, ())), -1 if faces is None else faces[j]
         class_counts[cls] += 1
         if cls[0]:
+            assert key is not None  # it counts towards something
             rank, suit = key
             place = (suit != WILD, suit, rank) if suit_by_suit else (rank, suit != WILD, suit)
             lowest[cls] = min(lowest.get(cls, place), place)
@@ -600,7 +607,7 @@ def _layout(patterns: tuple[Pattern, ...], masks: tuple[int, ...], pool: list[Ca
     remaining = [0] * (n + 1)
     remaining[n] = dead + sum(dead_marks)
     left = list(dead_marks)
-    marks_left = [()] * (n + 1)
+    marks_left: list[tuple[int, ...]] = [()] * (n + 1)
     marks_left[n] = tuple(left)
     for i in range(n - 1, -1, -1):
         remaining[i] = remaining[i + 1] + classes[i][1]
@@ -714,9 +721,10 @@ def _layout(patterns: tuple[Pattern, ...], masks: tuple[int, ...], pool: list[Ca
 
     def cards_needed(p: int, deficits: list[int]) -> int:
         """Lower bound on the cards pattern `p` needs, given its requirements' deficits."""
-        if groups[p] is None:
+        pattern_groups = groups[p]
+        if pattern_groups is None:
             return sum(deficits)
-        return max(sum(deficits[q] for q in group) for group in groups[p])
+        return max(sum(deficits[q] for q in group) for group in pattern_groups)
 
     # A pattern joins the search at the first class that counts towards one of
     # its requirements on a single rank (or towards it at all, if it has none).
@@ -773,7 +781,7 @@ def _layout(patterns: tuple[Pattern, ...], masks: tuple[int, ...], pool: list[Ca
         transitions=transitions, cards_needed=cards_needed, start=start, deferred=deferred,
         deferred_sets=deferred_sets, in_deferred=in_deferred, join_at=join_at, joining_at=joining_at,
         signatures=signatures, memo=memo, first=first)
-    if layout_key is not None:
+    if reuse is not None and layout_key is not None:
         reuse.layouts[layout_key] = lay
     return lay
 
@@ -910,7 +918,9 @@ def _drop_implied(lay: _Layout, live: set[int], singles: set[int], todo: int) ->
     for s in singles:
         if s not in live:
             continue
-        fs, ds = part_single[s]
+        single = part_single[s]
+        assert single is not None  # `singles` are parts with one
+        fs, ds = single
         ms = part_mask[s] & todo
         for pid in [pid for pid in live if part_bits[pid] & fs]:
             if pid != s and part_mask[pid] & todo & ~ms == 0:
@@ -921,7 +931,7 @@ def _drop_implied(lay: _Layout, live: set[int], singles: set[int], todo: int) ->
 
 
 
-def _search(lay: _Layout, kept_have: list[tuple[int, ...]], draws: int, cancel: Event | None,
+def _search(lay: _Layout, kept_have: list[tuple[int, ...]], draws: int, cancel: CancelFlag | None,
             face_weights: Sequence[tuple[tuple[int, ...], int]], shared: bool) -> int:
     """_favourable's count, for the kept cards' contributions `kept_have` to each requirement.
     `shared` if other searches will use the layout too (see _class_signatures).
@@ -1020,7 +1030,7 @@ def _search(lay: _Layout, kept_have: list[tuple[int, ...]], draws: int, cancel: 
         if c is None:
             free = True
         elif i > c_start:
-            free = cp != DEAD and part_need[cp] <= rem
+            free = cp != DEAD and part_need[cp] <= rem  # ty: ignore[invalid-argument-type]  # cp joined at c_start
             if not free:
                 cp = DEAD
         else:
@@ -1074,7 +1084,7 @@ def _search(lay: _Layout, kept_have: list[tuple[int, ...]], draws: int, cancel: 
                     and (pid := join(p)) != DEAD and part_need[pid] <= rem]
             moving += parts
         if i == c_start:
-            cp = join(c) if free else DEAD
+            cp = join(c) if free else DEAD  # ty: ignore[invalid-argument-type]  # c_start < n: c is set
         c_moves = cp is not None and cp != DEAD and part_bits[cp] & bit
         sets = in_deferred[i]
         # The most cards of class i that can be drawn, and whether they use up `fr`.
@@ -1148,13 +1158,13 @@ def _bound(unmet: list[tuple[int, int]]) -> int:
 
 
 
-def _disjoint_groups(pattern: Pattern, present: set[ClassKey]) -> list[tuple[int, ...]]:
+def _disjoint_groups(pattern: Pattern, present: set[ClassKey] | frozenset[ClassKey]) -> list[tuple[int, ...]]:
     """Greedily split requirement indices into groups that no card of a `present` class counts twice towards."""
     return [tuple(g) for g in disjoint_groups([req.keys & present for req in pattern])]
 
 
 
-def _checker(cancel: Event | None) -> Callable[[], None]:
+def _checker(cancel: CancelFlag | None) -> Callable[[], None]:
     def check() -> None:
         if cancel is not None and cancel.is_set():
             raise Cancelled

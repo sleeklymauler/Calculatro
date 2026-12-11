@@ -9,7 +9,13 @@ dependencies = []
 # Installed by `uv sync` (or pip 25.1+'s `pip install -e . --group dev`). uv.lock pins the exact versions;
 # the bounds keep a new release (a new ruff rule, a lupa without a Windows luajit21 wheel) out of a
 # relock with no change here. Dependabot opens a pull request to raise each bound and the lock.
-dev = ["pytest>=9.2,<10", "pytest-xdist>=3.8,<4", "lupa>=2.8,<3", "ruff>=0.17.6,<0.18"]
+dev = [
+    "pytest>=9.2,<10",
+    "pytest-xdist>=3.8,<4",
+    "lupa>=2.8,<3",
+    "ruff>=0.17.6,<0.18",
+    "ty>=1.4,<1.5",
+]
 
 [project.scripts]
 calculatro = "calculatro.__main__:main"
@@ -58,3 +64,11 @@ ignore = [
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["calculatro.rules.Rules"]
+
+[tool.ty.src]
+# The app only: the tests lean on fakes and duck typing that annotations would add little to.
+include = ["calculatro"]
+
+[tool.ty.environment]
+# Check as on Windows, the only platform the app runs on, wherever ty runs.
+python-platform = "win32"

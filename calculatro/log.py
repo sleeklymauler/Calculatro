@@ -27,7 +27,7 @@ class _Log(io.TextIOWrapper):
     """A text file that writes the home folder as `~`. Players paste the log into public issues, and the home
     folder's path holds their Windows username: tracebacks show it, as a release's Python lives under it."""
 
-    def __init__(self, file: io.BufferedIOBase, home: re.Pattern[str] | None, **options):
+    def __init__(self, file: io.BufferedWriter, home: re.Pattern[str] | None, **options):
         super().__init__(file, **options)
         self._home = home
 

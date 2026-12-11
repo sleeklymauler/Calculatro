@@ -17,13 +17,12 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cache
 from math import comb, prod
-from threading import Event
 
 from ..cards import CardQuery
 from ..hands import ClassKey, Target, bell_matters, card_key, forced_patterns
 from ..rules import Rules
 from ..state import Card, GameState
-from .counting import Cancelled, Marked, Reuse, count_probability, flipped_by_mark, probability
+from .counting import CancelFlag, Cancelled, Marked, Reuse, count_probability, flipped_by_mark, probability
 
 
 @dataclass(frozen=True)
@@ -98,7 +97,7 @@ def _discard(state: GameState, discard: list[int]) -> _Discard:
                     len(kept) - len(kept_known), draws, state.unseen, state.marked,
                     sum(c.hidden and c.marked for c in kept), hooked,
                     () if added_hidden or played is None else (played,) * copies, added_hidden,
-                    bool(added_hidden) and played.marked)
+                    added_hidden > 0 and played is not None and played.marked)
 
 
 
@@ -298,7 +297,7 @@ def _memberships(hands: tuple[str, ...], rules: Rules) -> dict[ClassKey, frozens
 
 
 def _evaluate_discard(state: GameState, target: Target, discard: list[int],
-                      cancel: Event | None, reuse: Reuse | None, windows: Sequence[Marked] = ()) -> DiscardOutcome:
+                      cancel: CancelFlag | None, reuse: Reuse | None, windows: Sequence[Marked] = ()) -> DiscardOutcome:
     """evaluate_discard with every face-down card unknown, or resolved by a
     branch, but for those in the `windows`."""
     d = _discard(state, discard)
@@ -311,7 +310,7 @@ def _evaluate_discard(state: GameState, target: Target, discard: list[int],
 
 
 
-def _discard_odds(target: Target, d: _Discard, f: _Final, cancel: Event | None, reuse: Reuse | None,
+def _discard_odds(target: Target, d: _Discard, f: _Final, cancel: CancelFlag | None, reuse: Reuse | None,
                   windows: Sequence[Marked] = ()) -> Fraction:
     """evaluate_discard's odds of the final hand made as `f` is.
     `windows` only come without The Hook, Cerulean Bell or The Mark (_windows_for)."""
@@ -329,7 +328,7 @@ def _discard_odds(target: Target, d: _Discard, f: _Final, cancel: Event | None, 
 
 
 def _bell_after_draw(target: Target, kept: list[Card], pool: list[Card], draws: int,
-                     rules: Rules, cancel: Event | None, reuse: Reuse | None = None) -> Fraction:
+                     rules: Rules, cancel: CancelFlag | None, reuse: Reuse | None = None) -> Fraction:
     """P(`target` can be played) when Cerulean Bell forces a random card of the final hand.
 
     Playing or discarding clears the forced card, and after the draw the game

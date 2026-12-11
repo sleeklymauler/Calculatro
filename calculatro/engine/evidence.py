@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 from itertools import product
 from math import comb, prod
-from threading import Event, Lock
+from threading import Lock
 
 from ..cards import CardQuery
 from ..hands import ClassKey, Target, card_key, relabelling
@@ -37,7 +37,7 @@ from ..posterior import (
 )
 from ..rules import Rules
 from ..state import Card, GameState, ObservedCard
-from .counting import Cancelled, Marked, Reuse, _checker, flipped_by_mark
+from .counting import CancelFlag, Cancelled, Marked, Reuse, _checker, flipped_by_mark
 from .discarding import (
     DiscardOutcome,
     _counts_towards,
@@ -79,7 +79,7 @@ class Session:
         # pool (`state.unseen`) for every discard, and working out its keys was most of each call.
         self.pool: tuple[list[Card], Rules, list[ClassKey | None]] | None = None
 
-    def get[V, D](self, cache: OrderedDict[tuple, V], key: tuple, default: D = None) -> V | D:
+    def get[V, D](self, cache: OrderedDict[tuple, V], key: tuple, default: D | None = None) -> V | D | None:
         """`cache`'s entry for `key`, now its latest; `default` if it has none."""
         with self.lock:
             if key not in cache:
@@ -121,7 +121,7 @@ def _slots(state: GameState, observed: Sequence[ObservedCard], extra: Sequence[i
 
 
 
-def usable(state: GameState, cancel: Event | None = None, session: Session | None = None) -> bool:
+def usable(state: GameState, cancel: CancelFlag | None = None, session: Session | None = None) -> bool:
     """Whether some deal of the unseen cards fits `state.observations`.
 
     Observations that none does (a card changed while face down, say) are set
@@ -152,7 +152,11 @@ def usable(state: GameState, cancel: Event | None = None, session: Session | Non
 
 
 
-_NOT_KEPT = object()  # Session.get's default where None is a value kept
+class _NotKept:
+    """Session.get's default where None is a value kept."""
+
+
+_NOT_KEPT = _NotKept()
 
 
 
@@ -165,7 +169,7 @@ def _deals_for(state: GameState, extra: tuple[int, ...], check: Callable[[], Non
     cards, rest = _slots(state, state.observed, extra)
     key = (*_evidence_key(state), cards)
     known = session.get(session.deals, key, _NOT_KEPT)
-    if known is not _NOT_KEPT:
+    if not isinstance(known, _NotKept):
         return known
     found = deals(state.observations, state.observed, state.unseen, flipped_by_mark, cards, check, rest)
     session.keep(session.deals, key, found, session.deals_kept)
@@ -218,7 +222,7 @@ def note_evidence(state: GameState, session: Session, found: bool) -> None:
 
 
 
-def posterior(state: GameState, cancel: Event | None = None, extra: tuple[int, ...] = (),
+def posterior(state: GameState, cancel: CancelFlag | None = None, extra: tuple[int, ...] = (),
               label: Label | None = None, skip: frozenset[int] = frozenset(),
               session: Session | None = None, symmetry: Symmetry | None = None) -> Posterior | None:
     """What the face-down cards in `state.observations` are, as a posterior
@@ -248,7 +252,8 @@ def posterior(state: GameState, cancel: Event | None = None, extra: tuple[int, .
 
 
 
-def with_usable_evidence(state: GameState, cancel: Event | None = None, session: Session | None = None) -> GameState:
+def with_usable_evidence(state: GameState, cancel: CancelFlag | None = None,
+                         session: Session | None = None) -> GameState:
     """`state`, or, if its observations are set aside (see `usable`), `state`
     without them, so that its face-down cards are interchangeable again."""
     if usable(state, cancel, session):
@@ -257,7 +262,7 @@ def with_usable_evidence(state: GameState, cancel: Event | None = None, session:
 
 
 
-def _posterior_for(state: GameState, discard: list[int], cancel: Event | None,
+def _posterior_for(state: GameState, discard: list[int], cancel: CancelFlag | None,
                    classes: Callable[[Card], object] | None, session: Session,
                    skip: frozenset[int] = frozenset(), relabel: _Relabel | None = None) -> Posterior | None:
     """The posterior the odds of discarding `discard` average over, its deals
@@ -401,7 +406,7 @@ def _resolver(state: GameState) -> Callable[[Branch], GameState]:
 
 
 def _averaged(state: GameState, discard: list[int], classes: Callable[[Card], object],
-              odds: Callable[[GameState, tuple[Marked, ...]], Fraction], cancel: Event | None,
+              odds: Callable[[GameState, tuple[Marked, ...]], Fraction], cancel: CancelFlag | None,
               session: Session, shared: tuple[dict[tuple, Fraction], object] | None = None,
               relabel: _Relabel | None = None) -> Fraction | None:
     """The odds of discarding `discard`, averaged over what the face-down cards the
@@ -442,7 +447,7 @@ def _averaged(state: GameState, discard: list[int], classes: Callable[[Card], ob
             resolved = Branch(branch.cards + tuple((i, c) for i, c in cards if i is not None), branch.weight,
                               branch.discarded + tuple(c for i, c in cards if i is None))
             left = marked + tuple(m for _, _, ms in chosen for m in ms)
-            if key is None:
+            if key is None or shared is None:  # (no key without `shared`)
                 total += weight * odds(resolve(resolved), left)
                 continue
             seen = key(resolved, left)
@@ -524,7 +529,7 @@ class _Relabel:
 
 
 
-def _relabel(state: GameState, discard: list[int], target: Target, cancel: Event | None) -> _Relabel | None:
+def _relabel(state: GameState, discard: list[int], target: Target, cancel: CancelFlag | None) -> _Relabel | None:
     """How the odds of `target` after discarding `discard` can relabel the face-down cards the hand's sorts
     tell about (posterior.Symmetry); None if they can't.
 
@@ -587,7 +592,7 @@ type WindowSplit = tuple[int, tuple[tuple[int | None, Card], ...], tuple[Marked,
 
 
 def _windows_for(state: GameState, discard: list[int], classes: Callable[[Card], object],
-                 cancel: Event | None, session: Session, relabelled: bool = False
+                 cancel: CancelFlag | None, session: Session, relabelled: bool = False
                  ) -> tuple[list[tuple[frozenset[int], Marked]], list[tuple[frozenset[int], list[WindowSplit]]]]:
     """Windows of `state`'s face-down cards (posterior.windows) for the odds of
     discarding `discard` to weigh the draw by, rather than go through their
@@ -714,7 +719,7 @@ def _split(window: Window, kept: list[bool], state: GameState, most: int = SPLIT
 
 
 def evaluate_discard(state: GameState, target: Target, discard: list[int],
-                     cancel: Event | None = None, reuse: Reuse | None = None,
+                     cancel: CancelFlag | None = None, reuse: Reuse | None = None,
                      session: Session | None = None) -> DiscardOutcome:
     """Probability of reaching `target` after discarding hand cards at indices `discard`.
 
@@ -743,7 +748,7 @@ def evaluate_discard(state: GameState, target: Target, discard: list[int],
 
 
 def evaluate_cards(state: GameState, query: CardQuery, discard: list[int],
-                   cancel: Event | None = None, session: Session | None = None) -> DiscardOutcome:
+                   cancel: CancelFlag | None = None, session: Session | None = None) -> DiscardOutcome:
     """Probability that the final hand after discarding satisfies `query`.
 
     Like evaluate_discard, it averages over what the face-down cards the hand's

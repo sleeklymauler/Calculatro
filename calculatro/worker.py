@@ -3,10 +3,10 @@ limits that stop a part of one taking too long or using too much memory."""
 
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from .engine import Cancelled, gc_paused
 
@@ -207,7 +207,7 @@ class Control:
             self._attempts.discard(attempt)
 
     @contextmanager
-    def limited(self, seconds: float) -> Iterator[Attempt]:
+    def limited(self, seconds: float) -> Generator[Attempt]:
         """An attempt at a part of the job, stopped after `seconds`, or when the
         app uses too much memory (with a watchdog), or the job is cancelled."""
         attempt = Attempt(seconds)
@@ -288,4 +288,4 @@ class Job[T]:
             raise self._error
         if self.cancelled:
             raise Cancelled
-        return self._result  # type: ignore[return-value]
+        return cast(T, self._result)  # None only for a job that returns None

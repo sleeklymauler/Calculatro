@@ -4,7 +4,7 @@ by hand, or one a player sent with a bug report. The panel's own text is `overla
 from fractions import Fraction
 
 from . import overlay
-from .report import Approx, Report, Value
+from .report import Approx, Pending, Report, Value
 from .search import Search
 from .state import RANK_ORDER, RANK_SHORT, SUIT_SHORT, SUITS, GameState
 from .worker import MEMORY, TIME, TooSlow
@@ -49,6 +49,7 @@ def _value(p: Value) -> str:
         return f"{overlay.TOO_SLOW:>7}"
     if isinstance(p, Approx):
         return f"{overlay.approximate(p) + '*':>7}"
+    assert not isinstance(p, Pending)  # only in partial reports, and this prints finished ones
     return _pct(p)
 
 
