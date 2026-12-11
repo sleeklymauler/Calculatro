@@ -7,7 +7,8 @@
 - Calculate the probability of getting a target hand (e.g. two pair, flush, straight, etc.) for a given discard selection.
   - Also supports the secret hands: five of a kind, flush house, and flush five.
 - Calculate the probability of drawing specific card types (e.g. 2+ red seals, exactly 1 Lucky card, at most 3 face cards, etc.) for a given discard selection.
-- Find the optimal discard selection for a target hand.
+- Find the best discard for a target hand or card count, and select it in your hand.
+- Exact odds, not simulations. While slow odds are worked out, an approximation may show, always marked with an asterisk.
 - No cheating. The deck is exported by the mod to the app as a multiset: draw order is never leaked, and face-down cards, in hand or discarded, are hidden. All probabilities could be calculated by hand by the player, as all information needed to do so is already available in-game.
 - Joker aware: probabilities are accurate when using Jokers like **Four Fingers**, **Shortcut**, **Smeared Joker**, and **Pareidolia**. See [docs/jokers.md](docs/jokers.md#rules-that-matter-to-calculatro).
 - Boss blind aware:
@@ -61,40 +62,108 @@ files in `%AppData%\Balatro` alone: they're Balatro's settings and saves.
   other mods you have installed.
 
 ## Usage
-- Choose what to track in game by selecting the `+` button. Switch between the `Hands` and `Cards` tab to track specific hand or card types.
-- Click on specific hands in the `Hands` tab to toggle tracking. Or, remove tracked hands by clicking the red `X`'s.
+
+The panel sits above the deck while you play a blind (not in the shop, blind select, booster packs or menus,
+nor while a played hand is scored). Press `C` to hide or show it.
+
+### Choosing what to track
+
+Press the `+` beside "CALCULATRO" to open the editor, and Done to go back to the odds.
+
+- **Hands tab:** click a hand to track it, or click it again to stop. A target counts if you could play a hand
+  Balatro scores as containing it (a Straight Flush counts as a Straight). With several targets, an "Any target"
+  row shows the odds of hitting any of them.
+
 <img width="426" height="240" alt="demo_hands" src="https://github.com/user-attachments/assets/2dd53a4e-fde8-4b8d-845d-c91baa92eab3" />
 
-- Build custom card types to track in the `Cards` tab. Pick any ranks (or a preset like Face, Even or Fibonacci), suits and a special (which `not` negates), and get probabilities for at least, exactly, at most, or between two counts of them. Hover over a tracked card type to see its full name and what it means.
+- **Cards tab:** build a card count to track: at least, exactly, at most or between two numbers of cards of any
+  of a set of ranks (or a preset like Face, Even or Fibonacci), any of a set of suits, and a special: an
+  enhancement (or any `Enhanced`), an edition (or any edition) or a seal (or `Sealed`), which `not` negates. A
+  card count is about your hand after the draw: the cards you keep and the ones you draw. Your tracked counts are
+  listed under the builder. Hover over one to see its full name and what it means, and press its pencil to load
+  it back into the builder and change it (Add becomes Save).
+
 <img width="426" height="240" alt="demo_cards" src="https://github.com/user-attachments/assets/98fa9f63-6a1c-4c38-9843-9a3c12490990" />
 
+The `x` on a row stops tracking it. Targets last for the run (they're saved with it), and a new run starts with
+none. The panel holds 3 columns of 6 rows; once it's full, the `+` is greyed out.
 
+### Reading the odds
 
-Choose what to track in game: press the `+` beside "CALCULATRO" on the panel above the deck. Its Hands tab
-toggles target hands; its Cards tab builds card counts (a count, ranks, suits and a special) and lists the
-tracked ones; hovering over one shows its full name and what it means, and its pencil loads it back into the
-builder to edit (Add becomes Save). Done goes back to the odds, and the `x` on a row stops tracking it. Targets last for the run (they're saved
-with it) and a new run starts with none. The `+` is greyed out once the panel is full (3 columns of 6 rows).
+Select the cards you're thinking of discarding. Each hand row shows two odds: **Keep**, for your hand as it is,
+and **Discard**, after discarding your selection and drawing. Card rows show only the odds after discarding.
 
-Select the cards you're considering discarding in game; Calculatro shows the odds after discarding them.
-Target odds are shown for keeping your hand vs. discarding the selection; card counts show the odds after discarding.
-With no discards left, the odds are for playing the selection instead, as you draw after that too; on your last
-hand nothing more is drawn, so there are no discard odds ('-').
+- A discard's odds are green when they beat keeping the hand, and red when they're worse.
+- Odds still being worked out for your latest selection are greyed out, and the title row says
+  "Calculating...".
+- With no discards left, the odds are for playing your selection instead, since you draw after that too. On your
+  last hand nothing more is drawn, so there are no discard odds ('-').
 
-The green magnifier on a row selects the discard with the best odds for it. If several are equally good, the panel
-shows "1/n" and clicking again cycles through them; "Keep hand" means keeping your hand is best.
+### Approximate values
 
-The panel is only shown while playing a blind (not in the shop, blind select, booster packs or menus, nor while
-a played hand is scored); press `C` to hide or show it. A discard's odds are green when they beat keeping the
-hand and red when they're worse. Odds still being calculated for your latest selection are greyed out, and the
-panel says "Waiting for app" if the app isn't answering, and "App didn't start" if starting it again hasn't helped.
+Most odds take a fraction of a second, but a few are slow to work out exactly: many face-down cards (The House),
+or Four Fingers with Shortcut. While the app works on those, the panel may show an approximation, marked with an
+asterisk:
 
-- Target hands: a target counts if you could play a hand Balatro scores as containing it (a Straight Flush
-  counts as a Straight). Several targets also show the odds of hitting any of them.
-- Card counts cover your hand after the draw (the cards you keep and the ones you draw): at least / exactly /
-  at most / between numbers of cards of
-  any of a set of ranks (or face, non-face, even, odd or Fibonacci cards), any of a set of suits, and/or a
-  special: an enhancement (or any `Enhanced`), edition (or any edition) or seal (or `Sealed`), or `not` one.
+- "80%+\*" or "<6%\*" is certain: the exact odds are somewhere in that range.
+- "84%\*" is an estimate from a sample of the hands you could draw.
+
+Hover over a marked value to see its range, where it comes from, and whether the exact odds are still coming.
+The app gives up on the exact odds after 30 seconds, or when they'd need more than the memory limit (see
+[Settings](#settings)), and then the approximation stays. A "?" is a value given up on with no approximation; its
+popup says "Too slow". A value without an asterisk is always exact.
+
+### Best discard
+
+The green magnifier on a row (target hands, "Any target" and card counts) finds the discard with the best odds
+for that row and selects it in your hand. The title row says "Searching..." while it looks.
+
+- If several discards are equally good, the title row shows "1/n", and clicking again cycles through them.
+- "Keep hand" means no discard does better than keeping your hand. Hover over it to see why: either nothing you
+  could discard makes the target on the next draw, or keeping already gives the best odds.
+- If the search takes over 30 seconds (or hits the memory limit), it answers from estimates instead, marked with
+  an asterisk ("1/3\*", "Keep hand\*"). A discard it picks this way is always clearly better than keeping your
+  hand, but it may not be the very best one. Hover over it for the details. If it can't even do that, the title
+  row says "Too slow".
+
+The magnifier only works while you're choosing cards and still have a way to draw before your last hand (a
+discard, or a hand you can play as one).
+
+### Face-down cards
+
+Calculatro never looks at face-down cards: it treats each one as any card you haven't seen. When you sort your
+hand by rank or suit, though, where a face-down card lands tells you something about it, and the odds use that,
+as you could.
+
+With **Face-down hints** turned on in the settings, hovering over a face-down card shows what it could still be,
+like "6-8 ♥♦".
+
+### Settings
+
+The gear after the `+` opens the settings. Hover over a setting's name to see what it does. Settings are kept
+across runs.
+
+- **Face-down hints** (off by default): show what a face-down card could be when you hover over it.
+- **Memory limit** (2 GB by default): the most memory the app may use for exact odds and searches, from 1 to
+  8 GB, up to half your computer's memory. A higher limit lets more slow odds finish exactly rather than as
+  approximations.
+- **Cores used** (Auto by default): how many CPU cores the app may use, always leaving one for the game. More
+  cores make slow odds and searches finish sooner. Auto uses a quarter of your cores, at most 4, so 1 on a PC
+  with fewer than 8 cores; hover over the setting to see what it comes to on yours.
+
+## Known limitations
+
+- **Windows only**, for now.
+- **Best discard looks one discard ahead.** It finds the discard with the best odds on the next draw, and doesn't
+  plan for the discards and hands you have after that.
+- **Other mods are untested.** Calculatro knows the base game's rules (Balatro 1.0.1o), so mods that add ranks,
+  suits, enhancements, jokers or boss blinds may give wrong odds.
+- **The slowest odds end as approximations**, marked with an asterisk, when the exact ones would take over 30
+  seconds or more than the memory limit.
+- **On one core** (Auto on a PC with fewer than 8 cores), a best-discard search slows down the odds being worked
+  out beside it, so more of them may end as approximations.
+- **Mouse only.** The panel's buttons and popups don't work with a controller, and the `C` hotkey can't be
+  changed.
 
 ## Contributing
 

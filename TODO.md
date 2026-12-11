@@ -468,11 +468,14 @@ is worth pulling forward if bug reports start arriving, and I2 if step 9 leaves 
 - [x] **D4** **[med] (carried)** `docs/performance/benchmarks.md` was measured on 2026-10-07 to 10-11
   - Removed: the perf docs no longer keep tables of timings (current ones are in `tests/perf/baseline.json`).
 - [x] **D5** **[med] (carried)** Broken anchor: `CONTRIBUTING.md:29` and `.github/ISSUE_TEMPLATE/config.yml:4` link `#installation`; the heading is "Installation (Users)", so `#installation-users`
-- [ ] **D6** **[med] (carried)** The README's Usage section says everything twice (`README.md:61-95`)
+- [x] **D6** **[med] (carried)** The README's Usage section says everything twice (`README.md:61-95`)
   - A bullet list with screenshots, then prose that repeats it, with stray blank lines. Merge them.
-- [ ] **D7** **[low] (guess)** Check the README covers what's been added since it was written
+- [x] **D7** **[low] (guess)** Check the README covers what's been added since it was written
   - The settings page (the gear, face-down hints, the memory limit), approximate values (`*`), values given up on (`?`, "Too slow"), and what an estimated best discard means. The Usage section mentions none of them.
-- [ ] **D8** **[low] (carried)** Add "Known limitations" to the README
+  - Done (2026-12-11) with D6 and D8: Usage is now one pass in subsections (tracking, reading the odds,
+    approximate values, best discard, face-down cards, settings, Cores used included), and Features mentions card
+    counts' best discard and the asterisk. GIFs still to add.
+- [x] **D8** **[low] (carried)** Add "Known limitations" to the README
   - Best discard looks one discard ahead. Windows only. Other mods (custom ranks, suits, enhancements, bosses) are untested. The slowest odds end as estimates. On one core (Auto on fewer than 8), a best-discard search slows the odds beside it, so more of them may end as estimates (B5).
 - [x] **D9** **[low] (carried)** `docs/jokers.md:130`, `224`: Splash is tagged `rule`, but `rules.RULE_JOKERS` doesn't have it and its own section says it changes no hand
 - [x] **D10** **[low] (seen)** Small ones
