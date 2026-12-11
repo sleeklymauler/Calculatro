@@ -36,9 +36,12 @@ jobs:
         with:
           python-version: "3.14"
           enable-cache: true
-      - run: uv sync --locked  # for the ruff and ty versions uv.lock pins
+      - id: sync
+        run: uv sync --locked  # for the ruff and ty versions uv.lock pins
       - run: uv run --no-sync ruff check --output-format=github .
       - run: uv run --no-sync ty check --output-format=github
+        # After ruff fails too, so one run shows both (but not without the tools).
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
 
   test:
     runs-on: windows-latest
