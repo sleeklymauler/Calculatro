@@ -30,7 +30,7 @@ You need Windows, Balatro with the [Lovely injector](https://github.com/ethangre
 which installs Python 3.14 if you don't have it. The scripts run in Windows PowerShell 5.1 (built into Windows) or
 PowerShell 7.
 
-1. Clone the repository and install the app with its dev tools (`pytest`, `lupa`, `ruff`, `ty`) into `.venv`, at the
+1. Clone the repository and install the app with its dev tools (`pytest`, `pytest-xdist`, `lupa`, `ruff`, `ty`) into `.venv`, at the
    versions `uv.lock` pins:
    ```pwsh
    git clone https://github.com/sleeklymauler/Calculatro.git
@@ -40,7 +40,7 @@ PowerShell 7.
    `uv run` syncs again before each command, so `.venv` follows `uv.lock` as you pull. To change a dependency, edit
    `pyproject.toml`, then run `uv lock` and commit `uv.lock` with it (CI installs with `--locked`, and fails on a
    stale lock). Without uv, `python -m venv .venv` and `.venv\Scripts\pip install -e . --group dev` (pip 25.1+)
-   install the same tools, unpinned.
+   install the same tools, within `pyproject.toml`'s bounds rather than at `uv.lock`'s pins.
 2. Install the mod into the game:
    ```pwsh
    powershell -ExecutionPolicy Bypass -File scripts\install_mod.ps1

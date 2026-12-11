@@ -69,7 +69,8 @@ def printed(card: Card | ObservedCard) -> Printed:
     """The printed rank and suit the sort orders a card by; None for a Stone."""
     if card.stone if isinstance(card, ObservedCard) else card.is_stone:
         return None
-    return card.rank_id, card.suit  # ty: ignore[invalid-explicit-return]  # set for any card the sort sees
+    assert card.rank_id is not None and card.suit is not None  # set for any card the sort sees
+    return card.rank_id, card.suit
 
 
 def sortable(card: Card) -> bool:

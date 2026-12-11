@@ -35,7 +35,7 @@ syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bas
   text (the game's by default, or a bug report's `state.json`).
 - Build a release: `powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1`.
 
-No runtime dependencies; `pytest`, `lupa`, `ruff` and `ty` are dev-only.
+No runtime dependencies; `pytest`, `pytest-xdist`, `lupa`, `ruff` and `ty` are dev-only.
 
 **On Linux** (as in many cloud agents' sandboxes) the same `uv run` commands work, but the app
 can't run. Every test file collects, `ruff` and `ty` work, but about 110 tests of Windows behaviour fail:
