@@ -29,6 +29,7 @@ with Pareidolia every other card is one, Stone Cards included.
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from typing import override
 
 from .rules import Rules
 from .state import RANK_SHORT, SUIT_SHORT, SUITS, Card
@@ -99,6 +100,7 @@ class CardQuery:
             desc = {">=": "at least", "<=": "at most", "==": "exactly"}[self.op] + f" {self.count}"
         return f"{self.filter.name}: {desc}"
 
+    @override
     def __reduce__(self) -> tuple:
         """Pickled (for a worker process: tasks.py) as its text, to be parsed again there: a filter's test
         can be a closure, which doesn't pickle."""

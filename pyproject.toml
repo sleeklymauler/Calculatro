@@ -65,12 +65,20 @@ ignore = [
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["calculatro.rules.Rules"]
 
+# Why these and the rules below: CONTRIBUTING.md, "Type checking".
 [tool.ty.src]
 # The app and the tests' shared helpers (fakes, oracles, drivers, conftest, the benchmark), but not the test
 # modules themselves: their states built from **dicts and checked results typed `X | None` would need
 # annotations and asserts that catch nothing a failing test wouldn't.
 include = ["calculatro", "tests"]
 exclude = ["tests/**/test_*.py"]
+
+[tool.ty.rules]
+# Off by default: an ignore comment or a cast that's no longer needed goes, with the reason it gave.
+unused-ignore-comment = "error"
+redundant-cast = "error"
+# An override says so (typing.override), so renaming the method it overrides can't leave it behind unused.
+missing-override-decorator = "error"
 
 [tool.ty.environment]
 # Check as on Windows, the only platform the app runs on, wherever ty runs.

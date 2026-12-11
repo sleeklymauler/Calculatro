@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from multiprocessing.connection import Connection, PipeConnection
 from multiprocessing.process import BaseProcess
-from typing import Any, cast
+from typing import Any, cast, override
 
 from . import process, tasks
 from .engine import Cancelled, Session, clear_caches, evidence_checked, gc_paused, note_evidence
@@ -132,6 +132,7 @@ class InProcessRunner(Runner):
     def __init__(self, session: Session | None = None):
         self.session = session or Session()
 
+    @override
     def submit(self, task: Task, control: Control | threading.Event | None = None, priority: int = 0) -> Future:
         future: Future = Future()
         start = time.monotonic()
@@ -250,6 +251,7 @@ class ProcessRunner(Runner):
 
     # --- For the app -----------------------------------------------------------------------------------
 
+    @override
     def resize(self, cores: int, memory_limit: int | None = None) -> None:
         """Have `cores` worker processes, or none for 1: started now, and ended once free of their tasks."""
         with self._lock:
@@ -275,6 +277,7 @@ class ProcessRunner(Runner):
             time.sleep(0.005)
         return False
 
+    @override
     def submit(self, task: Task, control: Control | threading.Event | None = None, priority: int = 0) -> Future:
         if not isinstance(control, Control):
             return self.local.submit(task, control, priority)
@@ -297,6 +300,7 @@ class ProcessRunner(Runner):
         return entry.future
 
     @property
+    @override
     def width(self) -> int:
         with self._lock:
             if self._fallen or not self._size:
@@ -309,17 +313,20 @@ class ProcessRunner(Runner):
             workers = list(self._workers)
         return sum(process.memory_used(worker.handle) for worker in workers)
 
+    @override
     def clear_caches(self) -> None:
         with self._lock:
             for worker in self._workers:
                 self._send(worker, ("clear",))
 
+    @override
     def release(self, search: int) -> None:
         tasks.release(search)
         with self._lock:
             for worker in self._workers:
                 self._send(worker, ("release", search))
 
+    @override
     def close(self) -> None:
         with self._lock:
             self._closed.set()

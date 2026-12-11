@@ -103,6 +103,45 @@ uv run pytest -m perf                                                  # check e
 
 Run them before and after changing the engine or the search. See [docs/performance](docs/performance/README.md).
 
+### Type checking
+
+`uv run ty check` checks `calculatro/` and the tests' shared helpers (`fakes`, `poker`, the oracles and drivers,
+`conftest.py`, and `tests/perf`'s scenarios and benchmark). It's configured in `pyproject.toml` (`[tool.ty]`):
+
+- **Not the `test_*` modules.** They build states from `**dict`s, which ty reads as one union of every value's
+  type, and check results typed `X | None` or `Search | TooSlow`. Satisfying it would take an annotation or an
+  `assert` on almost every test, to catch what the test would fail on anyway.
+- **As on Windows** (`python-platform = "win32"`), so it gives the same result in a Linux sandbox, where
+  `ctypes.WinDLL` and the like would otherwise be missing (`process.py`).
+- **The helpers by name** (`extra-paths`), as pytest's `pythonpath` lets the tests import them.
+
+Beyond ty's default rules, three of its optional ones are errors:
+
+| Rule | Why it's on |
+|---|---|
+| `unused-ignore-comment` | A `# ty: ignore` that's no longer needed goes, with the reason it gave. |
+| `redundant-cast` | Likewise a `cast` to the type ty already infers. |
+| `missing-override-decorator` | An override is marked `@typing.override`, so renaming the method it overrides (`Runner.submit`, say) is an error instead of leaving the override uncalled. |
+
+The other optional rules stay off. With all of them on (ty 1.4, December 2026), they found:
+
+| Rule | Found | Why it's off |
+|---|---|---|
+| `missing-type-argument` | 160 | Mostly bare `tuple` and `dict` as memo and cache keys, whose full types would be long and catch little: the keys are built in one place and only compared. Write the type arguments where they help (`Future[T]`, whose `result()` they type). |
+| `unsound-return`, `unsound-assignment` | 26 | Values typed `Unknown` or `Any` (from parsed JSON, or past ty's inference) returned or assigned as a precise type. Fixing them is casts, not checks. |
+| `truthiness-test-of-none-union` | 10 | Treating `0` or `""` like `None` is deliberate: a "Memory limit" of 0 is none set. |
+| `redundant-condition-strict` | 3 | False positives: ty doesn't see a method change an attribute (`pool.py`'s `_fallen`). |
+| `possibly-unresolved-reference` | 4 | False positives: `counting.py` sets those variables under the same flags as it uses them. |
+| `disjoint-cast` | 1 | `dict` is invariant, so ty calls a cast from the `dict[object, object]` of a search's task results to `dict[int, Fraction]` disjoint; it's the cast those results need (`spread.py`). |
+
+`uv run ty check --error all` shows them all, to see whether that's still so after a ty upgrade.
+
+When ty can't see why a value has its type:
+
+- an `assert` that says why (`assert best is not None  # ...`) where the code knows a value is set;
+- a `cast` where a value comes back as `object`, as the results of `spread.py`'s tasks do;
+- `# ty: ignore[rule]  # why` only in the engine's innermost loops, where an `assert` would cost time.
+
 ## Things to keep in mind
 
 - **No cheating.** The mod must never export anything the player can't see: the deck goes out as a sorted multiset

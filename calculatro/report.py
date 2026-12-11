@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from threading import Event
+from typing import override
 
 from . import tasks
 from .cards import CardQuery
@@ -21,6 +22,7 @@ from .worker import LIMITS, MEMORY, Control, Limits, TooSlow
 class Pending:
     """A value not worked out yet, in a partial report (`PENDING`)."""
 
+    @override
     def __repr__(self) -> str:
         return "PENDING"
 
@@ -63,6 +65,7 @@ class Slow:
     odds still to come: a repeat skips the quick try, and shows its
     approximation at once."""
 
+    @override
     def __repr__(self) -> str:
         return "SLOW"
 

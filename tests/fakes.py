@@ -5,6 +5,7 @@ import itertools
 import threading
 import time
 from fractions import Fraction
+from typing import override
 
 from calculatro.engine import Cancelled, DiscardOutcome, Session
 from calculatro.pool import Future, Runner
@@ -80,6 +81,7 @@ class ThreadRunner(Runner):
         self._numbers = itertools.count()
         self._watchdog = Watchdog(period=0.005)
 
+    @override
     def submit(self, task, control=None, priority=0) -> Future:
         own = Control(self._watchdog)
         future: Future = Future(lambda: link.stop(REPLACED))

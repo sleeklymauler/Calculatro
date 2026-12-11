@@ -7,7 +7,7 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import TextIO
+from typing import TextIO, override
 
 from . import __version__
 
@@ -31,6 +31,7 @@ class _Log(io.TextIOWrapper):
         super().__init__(file, **options)
         self._home = home
 
+    @override
     def write(self, text: str) -> int:
         return super().write(self._home.sub("~", text) if self._home else text)
 

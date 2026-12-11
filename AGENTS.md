@@ -22,7 +22,8 @@ syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bas
 - Type check: `uv run ty check` (`calculatro/` and the shared test helpers, not the `test_*` modules; checked
   as on Windows; configured in `pyproject.toml`).
   Narrow with an `assert` saying why a value is set, or a `cast` where a task's result comes back as `object`;
-  keep `# ty: ignore[rule]` (with the reason) to the engine's innermost loops.
+  keep `# ty: ignore[rule]` (with the reason) to the engine's innermost loops. Mark overrides `@typing.override`.
+  Which rules are on, and why: [CONTRIBUTING.md](CONTRIBUTING.md#type-checking).
 - Performance: `uv run python tests/perf/benchmark.py` (timings; `-k` filters, `--compare tests/perf/baseline.json`)
   and `uv run pytest -m perf` (exact results and timings; needs the git-ignored
   `tests/perf/baseline.json`, from `benchmark.py --save`). Run them before and after changing the
