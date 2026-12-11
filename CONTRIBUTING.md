@@ -76,7 +76,7 @@ uv run pytest                            # everything but the performance timing
 uv run pytest -n0 tests\test_engine.py   # a few tests, without starting the workers
 uv run pytest -m fuzz                    # random states against brute force (--fuzz-seeds N for more)
 uv run ruff check .                      # lint (--fix applies the safe fixes)
-uv run ty check                          # type check the app (calculatro/; not the tests)
+uv run ty check                          # type check the app and the test helpers (not test_*.py)
 ```
 
 The tests run in parallel with `pytest-xdist`. In VS Code's test explorer, a full run fails with

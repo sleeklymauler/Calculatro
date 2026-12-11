@@ -42,6 +42,7 @@ discard's exact odds are.
 
 import argparse
 import gc
+import io
 import json
 import statistics
 import sys
@@ -55,7 +56,7 @@ from calculatro import spread, tasks
 from calculatro.engine import Cancelled
 from calculatro.pool import ProcessRunner
 from calculatro.process import memory_used
-from calculatro.worker import LIMITS, Control, Limits
+from calculatro.worker import LIMITS, Control, Limits, TooSlow
 from perfdata import add_results, engine_path, load_expected, save_expected, save_results
 from scenarios import JOKERS, SCENARIOS, BestDiscard, Scenario
 
@@ -123,12 +124,13 @@ def in_worker(scenario: Scenario | BestDiscard, runner: ProcessRunner, control: 
     if isinstance(scenario, BestDiscard):
         limits = Limits(search=2 * timeout, search_estimate=2 * timeout)
         found = spread.best_discards(runner, scenario.state(), scenario.target(), control, limits)
+        assert not isinstance(found, TooSlow), found  # its limits are past the timeout, which cancels it
         return f"{found.probability} ({len(found.options)} options, first {found.options[0]})"
     state, discard = scenario.state()
     return runner.submit(tasks.Odds(state, scenario.target(), discard, 2 * timeout), control).result().probability
 
 
-def measure(scenario: Scenario, repeat: int, budget: float, timeout: float,
+def measure(scenario: Scenario | BestDiscard, repeat: int, budget: float, timeout: float,
             runner: ProcessRunner | None = None) -> dict:
     """Timings of up to `repeat` runs; `timed_out` if a run hit `timeout`. Also the
     peak memory over the runs (`peak_mb`, the whole process's, as the app's
@@ -151,12 +153,12 @@ def measure(scenario: Scenario, repeat: int, budget: float, timeout: float,
     timed_out = False
     with PeakMemory(runner) as memory:
         while len(times) < repeat and sum(times) < budget:
-            cancel = Event() if runner is None else Control()
-            timer = Timer(timeout, cancel.set if runner is None else cancel.cancel)
+            cancel, control = Event(), Control()  # the one for this process, or for a worker's task
+            timer = Timer(timeout, cancel.set if runner is None else control.cancel)
             timer.start()
             start = time.perf_counter()
             try:
-                result = scenario.run(cancel) if runner is None else in_worker(scenario, runner, cancel, timeout)
+                result = scenario.run(cancel) if runner is None else in_worker(scenario, runner, control, timeout)
             except Cancelled:
                 timed_out = True
                 break
@@ -310,7 +312,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--update-expected", action="store_true",
                         help="write the results (measured, or from --from) to tests/perf/expected.json")
     args = parser.parse_args(argv)
-    if hasattr(sys.stdout, "reconfigure"):  # "±" and "→" on a cp1252 console
+    if isinstance(sys.stdout, io.TextIOWrapper):  # "±" and "→" on a cp1252 console
         sys.stdout.reconfigure(encoding="utf-8")
 
     before = json.loads(args.compare.read_text())["results"] if args.compare else None

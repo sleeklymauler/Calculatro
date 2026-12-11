@@ -32,11 +32,11 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 from itertools import product
 from random import Random
-from threading import Event
 from time import monotonic
 
 from .cards import CardQuery
 from .engine import (
+    CancelFlag,
     Cancelled,
     Estimate,
     Reuse,
@@ -79,7 +79,7 @@ class Search:
     estimated: Estimated | None = None  # the options are the best by estimates, not certainly the best
 
 
-type Estimator = Callable[[list[int], Event | None, float], Estimate | Fraction]
+type Estimator = Callable[[list[int], CancelFlag | None, float], Estimate | Fraction]
 
 
 class Progress:
@@ -114,7 +114,7 @@ class Progress:
         self.estimate, self.shared = estimate, shared
 
 
-def best_discards(state: GameState, target: Target, cancel: Event | None = None,
+def best_discards(state: GameState, target: Target, cancel: CancelFlag | None = None,
                   progress: Progress | None = None, session: Session | None = None) -> Search:
     """The discards (or keeping the hand) with the best odds of reaching `target`.
 
@@ -195,7 +195,7 @@ def best_discards(state: GameState, target: Target, cancel: Event | None = None,
     return Search(sorted((list(o) for o in options), key=lambda o: _order(hand, o)), best)
 
 
-def best_card_discards(state: GameState, query: CardQuery, cancel: Event | None = None,
+def best_card_discards(state: GameState, query: CardQuery, cancel: CancelFlag | None = None,
                        progress: Progress | None = None, session: Session | None = None) -> Search:
     """The discards (or keeping the hand) with the best odds of a final hand
     satisfying `query`, under the same rules as best_discards.
@@ -254,7 +254,7 @@ def _estimator(state: GameState, row: Target | CardQuery, session: Session) -> E
     if isinstance(row, Target):
         return lambda discard, cancel, seconds: estimate_discard(state, row, discard, cancel, seconds, session=session)
 
-    def estimate(discard: list[int], cancel: Event | None, seconds: float) -> Estimate | Fraction:
+    def estimate(discard: list[int], cancel: CancelFlag | None, seconds: float) -> Estimate | Fraction:
         # Without the hand's sorts telling about face-down cards, a query's odds are quick.
         found = estimate_cards(state, row, discard, cancel, seconds, session)
         return found if found is not None else evaluate_cards(state, row, discard, cancel, session).probability
@@ -287,7 +287,7 @@ class Plan:
     keys: dict[str, list[object]]
 
 
-def plan(state: GameState, row: Target | CardQuery, cancel: Event | None = None,
+def plan(state: GameState, row: Target | CardQuery, cancel: CancelFlag | None = None,
          session: Session | None = None) -> Plan:
     """The layout of the search for `row`'s best discards."""
     state = with_usable_evidence(state, cancel, session or Session())
@@ -306,7 +306,7 @@ def plan(state: GameState, row: Target | CardQuery, cancel: Event | None = None,
     return Plan(groups, forced, choices, discards, keys)
 
 
-def relabel_keys(state: GameState, target: Target, discards: list[list[int]], cancel: Event | None = None,
+def relabel_keys(state: GameState, target: Target, discards: list[list[int]], cancel: CancelFlag | None = None,
                  session: Session | None = None) -> list[object]:
     """Each discard's relabel key for `target`: two with the same key have the same odds of it."""
     state = with_usable_evidence(state, cancel, session or Session())
@@ -314,7 +314,7 @@ def relabel_keys(state: GameState, target: Target, discards: list[list[int]], ca
     return [tuple(k(discard) for k in relabelled) for discard in discards]
 
 
-def choice_odds(state: GameState, row: Target | CardQuery, discard: list[int], cancel: Event | None = None,
+def choice_odds(state: GameState, row: Target | CardQuery, discard: list[int], cancel: CancelFlag | None = None,
                 reuse: Reuse | None = None, session: Session | None = None, miss: bool = False) -> Fraction | None:
     """The odds of `row` after discarding `discard`. With `miss`, odds of 1 have been found for another
     choice: None if this one's are below 1 (a draw that misses was found, `engine.can_miss`). `state` is one
@@ -335,7 +335,7 @@ def settle(state: GameState, laid: Plan, winners: list[int], best: Fraction, ses
 
 
 def estimated_from(state: GameState, row: Target | CardQuery, laid: Plan, lows: list[Fraction],
-                   highs: list[Fraction], exact: dict[int, Fraction], out: set[int], cancel: Event | None = None,
+                   highs: list[Fraction], exact: dict[int, Fraction], out: set[int], cancel: CancelFlag | None = None,
                    seconds: float = 5.0, session: Session | None = None) -> Search | None:
     """estimated_best, for a search in steps given up on, from what it had found of its choices."""
     session = session or Session()
@@ -350,7 +350,7 @@ def estimated_from(state: GameState, row: Target | CardQuery, laid: Plan, lows: 
 FIRST_SHARE = 0.02  # the most seconds each choice's first estimate gets (estimated_best)
 
 
-def estimated_best(progress: Progress, cancel: Event | None = None, seconds: float = 5.0) -> Search | None:
+def estimated_best(progress: Progress, cancel: CancelFlag | None = None, seconds: float = 5.0) -> Search | None:
     """The best discards by estimates, for a search given up on, from what it
     had found (`progress`); None if it hadn't got as far as the choices.
 
@@ -475,7 +475,7 @@ def _hidden_group(card: Card) -> object:
 
 
 def _relabelled(state: GameState, target: Target, rules: Rules,
-                cancel: Event | None = None) -> Callable[[list[int]], object]:
+                cancel: CancelFlag | None = None) -> Callable[[list[int]], object]:
     """A key on discards, the same for two of them only if their odds of `target`
     with the final hand judged under `rules` are.
 

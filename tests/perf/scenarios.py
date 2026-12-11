@@ -82,10 +82,15 @@ def _sorted(cards: list[Card], hand: list[Card], sorts: tuple[str, ...], gone: i
     def true(i: int | str) -> Card:
         return cards[i] if isinstance(i, int) else _card(*_parse(i.lstrip("?")))
 
+    def printed(i: int | str) -> tuple[int, int]:
+        c = true(i)
+        assert c.rank_id is not None and c.suit is not None  # the scenarios' cards are all known
+        return c.rank_id, suit[c.suit]
+
     def key(mode: str):
         if mode == "desc":
-            return lambda i: (true(i).rank_id, suit[true(i).suit])
-        return lambda i: (suit[true(i).suit], true(i).rank_id)
+            return printed
+        return lambda i: printed(i)[::-1]
 
     keeps_gone = "discarded" in ObservedCard.__dataclass_fields__
     keeps_earlier = SCHEMA >= 14
@@ -254,6 +259,11 @@ clear_caches = calculatro.engine.clear_caches
 SESSION = calculatro.engine.Session()
 
 
+def _label(targets: tuple[str, ...]) -> str:
+    """The label of a Scenario's or BestDiscard's odds row: any of `targets`."""
+    return " + ".join(targets) + (" (any)" if len(targets) > 1 else "")
+
+
 @dataclass(frozen=True)
 class Scenario:
     situation: Situation
@@ -263,7 +273,7 @@ class Scenario:
 
     @property
     def target_label(self) -> str:
-        return " + ".join(self.targets) + (" (any)" if len(self.targets) > 1 else "")
+        return _label(self.targets)
 
     @property
     def id(self) -> str:
@@ -344,7 +354,9 @@ class BestDiscard:
     def situation(self) -> Hand:  # benchmark.py's tables group by situation label
         return self.hand
 
-    target_label = Scenario.target_label
+    @property
+    def target_label(self) -> str:
+        return _label(self.targets)
 
     @property
     def id(self) -> str:
@@ -369,7 +381,8 @@ class BestDiscard:
             **({"dna_copies": self.hand.dna_copies} if self.hand.dna_copies else {}),
         ))
 
-    target = Scenario.target
+    def target(self) -> Target:
+        return combine([get_target(n) for n in self.targets])
 
     def prepare(self) -> None:
         self.target().patterns(self.state().rules)
@@ -398,6 +411,7 @@ class BestDiscard:
         except Cancelled:
             pass
         found = estimated_best(progress, None, seconds)
+        assert found is not None  # it has its choices
         elapsed = time.perf_counter() - start
         return found, elapsed, evaluate_discard(state, target, found.options[0]).probability
 

@@ -84,6 +84,7 @@ class ThreadRunner(Runner):
         own = Control(self._watchdog)
         future: Future = Future(lambda: link.stop(REPLACED))
         link = _Link(own, future)
+        assert control is not None  # the jobs always give theirs
         control.attach(link)
         with self._lock:
             heapq.heappush(self._waiting, (priority, next(self._numbers), task, control, own, link))

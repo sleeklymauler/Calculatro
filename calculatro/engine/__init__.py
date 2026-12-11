@@ -18,7 +18,7 @@ The rest of the app imports the names below from here.
 
 from .. import hands
 from . import counting, discarding, evidence, sampling
-from .counting import Cancelled, Reuse, count_probability, flipped_by_mark, gc_paused, probability
+from .counting import CancelFlag, Cancelled, Reuse, count_probability, flipped_by_mark, gc_paused, probability
 from .discarding import DiscardOutcome, discard_draws, rules_after
 from .evidence import (
     Session,
@@ -35,6 +35,7 @@ from .evidence import (
 from .sampling import Estimate, SharedDeals, can_miss, estimate_cards, estimate_discard, shared_cards, shared_discards
 
 __all__ = [
+    "CancelFlag",
     "Cancelled",
     "DiscardOutcome",
     "Estimate",

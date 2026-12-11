@@ -8,6 +8,7 @@ at collection, saying what to measure.
 import pytest
 
 from perfdata import BASELINE_FILE, ROOT, load_results
+from scenarios import BestDiscard, Scenario
 
 MEASURE = (r"uv run python tests\perf\benchmark.py --repeat 5 --budget 120 "
            rf"--save {BASELINE_FILE.relative_to(ROOT)}")
@@ -15,8 +16,9 @@ MEASURE = (r"uv run python tests\perf\benchmark.py --repeat 5 --budget 120 "
 
 @pytest.hookimpl(trylast=True)  # after -m and -k have deselected what won't run
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    ids = [item.callspec.params["scenario"].id for item in items
-           if item.get_closest_marker("perf") and hasattr(item, "callspec")]
+    scenarios = [item.callspec.params["scenario"] for item in items
+                 if item.get_closest_marker("perf") and isinstance(item, pytest.Function) and hasattr(item, "callspec")]
+    ids = [s.id for s in scenarios if isinstance(s, Scenario | BestDiscard)]
     if not ids:
         return
     baseline = load_results(BASELINE_FILE)

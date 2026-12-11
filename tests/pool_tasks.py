@@ -42,11 +42,13 @@ class Do:
             while not cancel.is_set():
                 time.sleep(0.001)
             raise engine.Cancelled
+        assert isinstance(self.arg, int | float)  # the seconds
         return limited(control, self.arg, until_stopped)
 
     def _hog(self, control, session):
         """Holds `arg` bytes until stopped, as a calculation does: within its limits (an attempt)."""
         def holding(cancel):
+            assert isinstance(self.arg, int)  # the bytes
             held = bytearray(self.arg)
             while not cancel.is_set():
                 time.sleep(0.001)
@@ -56,6 +58,7 @@ class Do:
 
     def _deaf_hog(self, control, session) -> None:
         """Holds `arg` bytes whatever it's told."""
+        assert isinstance(self.arg, int)
         held = bytearray(self.arg)
         time.sleep(60)
         del held
@@ -70,9 +73,11 @@ class Do:
         return lambda: None
 
     def _check_sorts(self, control, session) -> bool:
+        assert self.state is not None
         return engine.usable(self.state, None, session)
 
     def _sorts_checked(self, control, session) -> bool | None:
+        assert self.state is not None
         return engine.evidence_checked(self.state, session)
 
     def _build_patterns(self, control, session) -> int:

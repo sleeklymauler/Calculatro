@@ -41,8 +41,8 @@ def _is_suit_flush(c: Card, suit: str, rules: Rules) -> bool:
 def _x_same(num: int, hand: list[Card]) -> list[int]:
     counts: dict[int, int] = {}
     for c in hand:
-        if _id(c) is not None:
-            counts[_id(c)] = counts.get(_id(c), 0) + 1
+        if (r := _id(c)) is not None:
+            counts[r] = counts.get(r, 0) + 1
     return [r for r, n in counts.items() if n == num]
 
 
@@ -65,8 +65,8 @@ def _straight(hand: list[Card], rules: Rules) -> list[Card]:
         return []
     ids: dict[int, list[Card]] = {}
     for c in hand:
-        if _id(c) is not None and 1 < _id(c) < 15:
-            ids.setdefault(_id(c), []).append(c)
+        if (r := _id(c)) is not None and 1 < r < 15:
+            ids.setdefault(r, []).append(c)
     t: list[Card] = []
     length, straight, skipped = 0, False, False
     for j in range(1, 15):

@@ -19,7 +19,8 @@ syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bas
   `--fuzz-seeds N --fuzz-base B` for others). Run it after changing the engine or the search.
 - Lint: `uv run ruff check .` (`--fix` applies the safe fixes, including import sorting). Configured in
   `pyproject.toml`; there's no formatter.
-- Type check: `uv run ty check` (`calculatro/` only, checked as on Windows; configured in `pyproject.toml`).
+- Type check: `uv run ty check` (`calculatro/` and the shared test helpers, not the `test_*` modules; checked
+  as on Windows; configured in `pyproject.toml`).
   Narrow with an `assert` saying why a value is set, or a `cast` where a task's result comes back as `object`;
   keep `# ty: ignore[rule]` (with the reason) to the engine's innermost loops.
 - Performance: `uv run python tests/perf/benchmark.py` (timings; `-k` filters, `--compare tests/perf/baseline.json`)

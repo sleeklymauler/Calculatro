@@ -66,9 +66,14 @@ ignore = [
 extend-immutable-calls = ["calculatro.rules.Rules"]
 
 [tool.ty.src]
-# The app only: the tests lean on fakes and duck typing that annotations would add little to.
-include = ["calculatro"]
+# The app and the tests' shared helpers (fakes, oracles, drivers, conftest, the benchmark), but not the test
+# modules themselves: their states built from **dicts and checked results typed `X | None` would need
+# annotations and asserts that catch nothing a failing test wouldn't.
+include = ["calculatro", "tests"]
+exclude = ["tests/**/test_*.py"]
 
 [tool.ty.environment]
 # Check as on Windows, the only platform the app runs on, wherever ty runs.
 python-platform = "win32"
+# The tests import their helpers by name, as pytest's pythonpath and rootdir conftest let them.
+extra-paths = ["tests", "tests/perf"]

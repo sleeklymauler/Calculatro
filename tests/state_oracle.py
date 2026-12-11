@@ -7,7 +7,7 @@ Heart. See docs/probability-model.md#face-down-cards-in-the-hands-sorts.
 """
 
 import itertools
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
@@ -236,10 +236,10 @@ def posterior_by_cards(case: Case, state: GameState, dealt: Worlds | None = None
     hand index, then those discarded after the sorts, as `Branch.discarded`."""
     latent = sorted(case.hand.index(n) for n in case.down if n in case.hand
                     and any(n in v for _, v in case.sorts))
-    found: Counter = Counter()
+    found: dict[tuple, Fraction] = defaultdict(Fraction)
     for what, _, weight in worlds(case) if dealt is None else dealt:
         found[tuple(what[case.hand[i]] for i in latent) + tuple(what[n] for n in case.gone)] += weight
-    total = sum(found.values())
+    total = sum(found.values(), Fraction(0))
     return {k: v / total for k, v in found.items()}
 
 
