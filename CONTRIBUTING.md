@@ -67,7 +67,7 @@ install with `-NoAutoStart` and start the app by hand. `--file` reads the state 
 
 To see the odds as text instead, for debugging, run `uv run calculatro odds`. It prints the
 current state and its odds once (and the best discard, with `--search ROW`), and runs beside the game's app.
-Give it a file to read another state, such as the `state.json` from a bug report.
+Give it a file to read another state, such as the `state.json` from a bug report. `uv run calculatro --version` prints the app's version.
 
 ## Tests and lint
 

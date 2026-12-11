@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 import calculatro.__main__ as cli
-from calculatro import tasks
+from calculatro import __version__, tasks
 from calculatro.engine import Cancelled, Estimate
 from calculatro.search import Search
 from calculatro.state import SCHEMA
@@ -43,6 +43,13 @@ def odds(capsys):
         out, err = capsys.readouterr()
         return code, out, err
     return run
+
+
+def test_version(capsys):
+    with pytest.raises(SystemExit) as exited:
+        cli.main(["--version"])
+    assert exited.value.code == 0
+    assert capsys.readouterr().out == f"calculatro {__version__}\n"
 
 
 def test_prints_the_state_and_its_odds(tmp_path, odds):

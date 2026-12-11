@@ -489,7 +489,7 @@ Not findings, and none of them new since the last review except the first two.
 - [x] **I1** Say when a best-discard option doesn't beat keeping the hand (B7)
   - Done (2026-12-11) with B7: the search reply carries the best's `odds` (odds schema 10), and "Keep hand" has a
     popup: "No discard can make this on the next draw." at 0%, else "No discard beats keeping the hand: odds
-    62.5%."; "Keep hand*" says no discard is likely to beat it. `calculatro odds` says the same. Not yet tried in game.
+    62.5%."; "Keep hand*" says no discard is likely to beat it. `calculatro odds` says the same. Tried in game (2026-12-11).
 - [ ] **I2** A budget for a whole report's exact pass, so 36 slow values don't mean 18 minutes of a busy core for odds the player has stopped looking at
 - [ ] **I3** Look ahead across the remaining discards
 - [ ] **I4** Show a best "discard" as a play when no discards are left, with its side effects (The Ox, The Arm, The Tooth, The Psychic)
@@ -498,5 +498,5 @@ Not findings, and none of them new since the last review except the first two.
 - [ ] **I7** Search options tied to cards, not positions, so sorting the hand keeps the "i/n" cycle
 - [ ] **I8** Send the panel's visibility with the snapshot, so the app can idle while it's hidden
 - [ ] **I9** A configurable hotkey, and controller support for the panel's buttons
-- [ ] **I10** `calculatro odds FILE` to print one report and exit, for reproducing a bug report's state file; `--version`
-  - `calculatro odds` done with A9. `--version` is still to do.
+- [x] **I10** `calculatro odds FILE` to print one report and exit, for reproducing a bug report's state file; `--version`
+  - `calculatro odds` done with A9, `--version` on 2026-12-11 (`test_version`).

@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from threading import Event
 
-from . import overlay, paths, process, spread, text
+from . import __version__, overlay, paths, process, spread, text
 from .cards import CardQuery, parse_query
 from .engine import Session, clear_caches
 from .hands import Target, combine, get_target
@@ -471,6 +471,7 @@ def print_odds(path: Path | None, key: str | None, limits: Limits = LIMITS, watc
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="calculatro")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
     default_file = f"%%APPDATA%%/Balatro/{paths.DATA_DIR}/{paths.STATE_FILE}"
     watch = sub.add_parser("watch", help="write the odds for the in-game panel whenever the game state changes")
