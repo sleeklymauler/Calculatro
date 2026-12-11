@@ -1,12 +1,12 @@
 # Opens pull requests when the actions the workflows use, or the dev tools in
-# pyproject.toml (which are bounded above), have new versions.
+# pyproject.toml (bounded above, and pinned in uv.lock), have new versions.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
-  - package-ecosystem: pip
+  - package-ecosystem: uv
     directory: /
     schedule:
       interval: monthly

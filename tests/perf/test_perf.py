@@ -1,11 +1,11 @@
-"""Performance regression tests, run with `.venv\\Scripts\\python -m pytest -m perf`.
+"""Performance regression tests, run with `uv run pytest -m perf`.
 
 Each scenario in scenarios.py runs once and must give exactly the result in
 expected.json (committed), in at most SLACK times its mean in baseline.json
 (plus GRACE). baseline.json holds this machine's timings and isn't committed;
 the run stops before it starts if a scenario has no timing there (see
 conftest.py). Measure them, and refresh them after changing the engine, with
-`.venv\\Scripts\\python tests\\perf\\benchmark.py --save tests\\perf\\baseline.json`
+`uv run python tests\\perf\\benchmark.py --save tests\\perf\\baseline.json`
 (see docs/performance/README.md). The default `pytest` run skips these.
 """
 

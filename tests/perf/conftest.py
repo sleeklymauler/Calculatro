@@ -9,7 +9,7 @@ import pytest
 
 from perfdata import BASELINE_FILE, ROOT, load_results
 
-MEASURE = (r".venv\Scripts\python tests\perf\benchmark.py --repeat 5 --budget 120 "
+MEASURE = (r"uv run python tests\perf\benchmark.py --repeat 5 --budget 120 "
            rf"--save {BASELINE_FILE.relative_to(ROOT)}")
 
 

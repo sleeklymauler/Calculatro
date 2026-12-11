@@ -1,11 +1,11 @@
 """Time the engine on the scenarios in scenarios.py.
 
-    .venv\\Scripts\\python tests\\perf\\benchmark.py                 # all scenarios
-    .venv\\Scripts\\python tests\\perf\\benchmark.py -k "Four Fingers" -k House
-    .venv\\Scripts\\python tests\\perf\\benchmark.py --save tests\\perf\\baseline.json
-    .venv\\Scripts\\python tests\\perf\\benchmark.py --compare tests\\perf\\baseline.json --markdown
-    .venv\\Scripts\\python tests\\perf\\benchmark.py --estimates -k sorted
-    .venv\\Scripts\\python tests\\perf\\benchmark.py --cores 4 -k "Best discard"
+    uv run python tests\\perf\\benchmark.py                 # all scenarios
+    uv run python tests\\perf\\benchmark.py -k "Four Fingers" -k House
+    uv run python tests\\perf\\benchmark.py --save tests\\perf\\baseline.json
+    uv run python tests\\perf\\benchmark.py --compare tests\\perf\\baseline.json --markdown
+    uv run python tests\\perf\\benchmark.py --estimates -k sorted
+    uv run python tests\\perf\\benchmark.py --cores 4 -k "Best discard"
 
 Each scenario runs up to --repeat times, stopping early once its runs add up to
 --budget seconds, so slow scenarios get fewer runs. A run longer than --timeout

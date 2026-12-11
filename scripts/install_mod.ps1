@@ -33,6 +33,6 @@ if (-not $NoAutoStart) {
         [System.IO.File]::WriteAllText((Join-Path $dest "launch.txt"), $pythonw, (New-Object System.Text.UTF8Encoding $false))
         Write-Host "The game will start the app with $pythonw"
     } else {
-        Write-Warning "No venv at $(Split-Path $pythonw); the app won't start with the game. Set up the venv and re-run."
+        Write-Warning "No venv at $(Split-Path $pythonw); the app won't start with the game. Run 'uv sync' and re-run."
     }
 }

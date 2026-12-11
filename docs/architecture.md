@@ -304,13 +304,13 @@ installed mod's `launch.txt` (skip with `-NoAutoStart`).
   logged once a session, as counts only, since players post the log. It's there because the tests only know
   the game through its mock. Look for `the unseen pool doesn't match` after trying a change in game.
 
-By hand, `.venv/Scripts/python -m calculatro watch` does the same, printing its errors rather than
+By hand, `uv run calculatro watch` does the same, printing its errors rather than
 logging them (`--file` overrides the state file path). What to calculate is set in game, with the
 panel's target editor.
 
 ## Debugging a state
 
-`.venv/Scripts/python -m calculatro odds [FILE]` reads a state file once (the game's by default) and
+`uv run calculatro odds [FILE]` reads a state file once (the game's by default) and
 prints the state, the odds of what it tracks and, with `--search ROW` or if the state asks for one, the
 best discard, worked out with the same limits as in game (`__main__.print_odds`, formatted by `text.py`).
 It writes no odds file, so it runs beside the game's app. A player's `state.json` from a bug report

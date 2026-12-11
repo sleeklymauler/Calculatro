@@ -26,16 +26,21 @@ tools that look for those names, so edit `AGENTS.md` rather than them.
 ## Setup
 
 You need Windows, Balatro with the [Lovely injector](https://github.com/ethangreen-dev/lovely-injector/releases)
-(see the [README](README.md#installation-users)) and [Python 3.14+](https://www.python.org/downloads/). The scripts run in
-Windows PowerShell 5.1 (built into Windows) or PowerShell 7.
+(see the [README](README.md#installation-users)) and [uv](https://docs.astral.sh/uv/getting-started/installation/),
+which installs Python 3.14 if you don't have it. The scripts run in Windows PowerShell 5.1 (built into Windows) or
+PowerShell 7.
 
-1. Clone the repository and install the app with its dev tools (`pytest`, `lupa`, `ruff`):
+1. Clone the repository and install the app with its dev tools (`pytest`, `lupa`, `ruff`) into `.venv`, at the
+   versions `uv.lock` pins:
    ```pwsh
    git clone https://github.com/sleeklymauler/Calculatro.git
    cd Calculatro
-   python -m venv .venv
-   .venv\Scripts\pip install -e ".[dev]"
+   uv sync
    ```
+   `uv run` syncs again before each command, so `.venv` follows `uv.lock` as you pull. To change a dependency, edit
+   `pyproject.toml`, then run `uv lock` and commit `uv.lock` with it (CI installs with `--locked`, and fails on a
+   stale lock). Without uv, `python -m venv .venv` and `.venv\Scripts\pip install -e . --group dev` (pip 25.1+)
+   install the same tools, unpinned.
 2. Install the mod into the game:
    ```pwsh
    powershell -ExecutionPolicy Bypass -File scripts\install_mod.ps1
@@ -53,24 +58,24 @@ Python changes take effect the next time the game starts the app (the install is
 ### Running the app by hand
 
 ```pwsh
-.venv\Scripts\python -m calculatro watch
+uv run calculatro watch
 ```
 
 This writes the odds for the panel, as the app the game starts does, and prints its errors. Only one app writes
 the odds file: if the game already started one, this one says so and exits. To see your changes on the panel,
 install with `-NoAutoStart` and start the app by hand. `--file` reads the state from another path.
 
-To see the odds as text instead, for debugging, run `.venv\Scripts\python -m calculatro odds`. It prints the
+To see the odds as text instead, for debugging, run `uv run calculatro odds`. It prints the
 current state and its odds once (and the best discard, with `--search ROW`), and runs beside the game's app.
 Give it a file to read another state, such as the `state.json` from a bug report.
 
 ## Tests and lint
 
 ```pwsh
-.venv\Scripts\python -m pytest       # everything but the performance timings and slowest scenarios, one worker per core
-.venv\Scripts\python -m pytest -n0 tests\test_engine.py   # a few tests, without starting the workers
-.venv\Scripts\python -m pytest -m fuzz   # random states against brute force (--fuzz-seeds N for more)
-.venv\Scripts\ruff check .           # lint (--fix applies the safe fixes)
+uv run pytest                            # everything but the performance timings and slowest scenarios, one worker per core
+uv run pytest -n0 tests\test_engine.py   # a few tests, without starting the workers
+uv run pytest -m fuzz                    # random states against brute force (--fuzz-seeds N for more)
+uv run ruff check .                      # lint (--fix applies the safe fixes)
 ```
 
 The tests run in parallel with `pytest-xdist`. In VS Code's test explorer, a full run fails with
@@ -90,9 +95,9 @@ A plain `pytest` also checks the exact results of the performance scenarios, bar
 The full performance tests are separate:
 
 ```pwsh
-.venv\Scripts\python tests\perf\benchmark.py                                # time the engine on a set of game situations
-.venv\Scripts\python tests\perf\benchmark.py --save tests\perf\baseline.json  # record your machine's baseline
-.venv\Scripts\python -m pytest -m perf                                      # check exact results, and timings against it
+uv run python tests\perf\benchmark.py                                  # time the engine on a set of game situations
+uv run python tests\perf\benchmark.py --save tests\perf\baseline.json  # record your machine's baseline
+uv run pytest -m perf                                                  # check exact results, and timings against it
 ```
 
 Run them before and after changing the engine or the search. See [docs/performance](docs/performance/README.md).

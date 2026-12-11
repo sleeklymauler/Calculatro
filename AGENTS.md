@@ -6,32 +6,33 @@ short, and put what only matters to part of the code in `docs/`.
 
 ## Commands
 
-Windows-only project (paths rely on `%APPDATA%`). Use the venv interpreter. These paths work in both
-PowerShell and Bash.
+Windows-only project (paths rely on `%APPDATA%`). Managed with [uv](https://docs.astral.sh/uv/): `uv run`
+syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bash.
 
-- Setup: `python -m venv .venv; .venv/Scripts/pip install -e ".[dev]"`
-- All tests: `.venv/Scripts/python -m pytest` (in parallel with `pytest-xdist`, one worker per core: about 30 s
+- Setup: `uv sync` (the app, editable, and the `dev` dependency group). After changing dependencies in
+  `pyproject.toml`, run `uv lock` and commit `uv.lock`; CI installs with `--locked`.
+- All tests: `uv run pytest` (in parallel with `pytest-xdist`, one worker per core: about 30 s
   on 32 cores, 5 minutes on one)
-- Single test: `.venv/Scripts/python -m pytest -n0 tests/test_engine.py::test_name` (`-n0` skips starting the
+- Single test: `uv run pytest -n0 tests/test_engine.py::test_name` (`-n0` skips starting the
   workers, a few seconds)
-- Fuzz: `.venv/Scripts/python -m pytest -m fuzz` (1000 random states against brute force, about 15 s;
+- Fuzz: `uv run pytest -m fuzz` (1000 random states against brute force, about 15 s;
   `--fuzz-seeds N --fuzz-base B` for others). Run it after changing the engine or the search.
-- Lint: `.venv/Scripts/ruff check .` (`--fix` applies the safe fixes, including import sorting). Configured in
+- Lint: `uv run ruff check .` (`--fix` applies the safe fixes, including import sorting). Configured in
   `pyproject.toml`; there's no formatter.
-- Performance: `.venv/Scripts/python tests/perf/benchmark.py` (timings; `-k` filters, `--compare tests/perf/baseline.json`)
-  and `.venv/Scripts/python -m pytest -m perf` (exact results and timings; needs the git-ignored
+- Performance: `uv run python tests/perf/benchmark.py` (timings; `-k` filters, `--compare tests/perf/baseline.json`)
+  and `uv run pytest -m perf` (exact results and timings; needs the git-ignored
   `tests/perf/baseline.json`, from `benchmark.py --save`). Run them before and after changing the
   engine or the search. A plain `pytest` checks the exact results of all but the slowest scenarios,
   without timings. See `docs/performance/README.md`.
 - Install the mod into the game: `powershell -ExecutionPolicy Bypass -File scripts\install_mod.ps1`. Re-run after any change to the Lua.
-- Run by hand: `.venv/Scripts/python -m calculatro watch` (normally the mod starts the app with the game).
-- Debug a state: `.venv/Scripts/python -m calculatro odds [FILE] [--search ROW]` prints a state file's odds as
+- Run by hand: `uv run calculatro watch` (normally the mod starts the app with the game).
+- Debug a state: `uv run calculatro odds [FILE] [--search ROW]` prints a state file's odds as
   text (the game's by default, or a bug report's `state.json`).
 - Build a release: `powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1`.
 
 No runtime dependencies; `pytest`, `lupa` and `ruff` are dev-only.
 
-**On Linux** (as in many cloud agents' sandboxes) the venv's tools are in `.venv/bin/`, and the app
+**On Linux** (as in many cloud agents' sandboxes) the same `uv run` commands work, but the app
 can't run. Every test file collects and `ruff` works, but about 110 tests of Windows behaviour fail:
 all of `test_process` (it calls `kernel32`), the LuaJIT cases of the mod's file access in
 `test_state` and `test_overlay` (`[luajit]`, and those using the `luajit` or `threaded` fixture) (Windows' wide functions through the FFI), and `test_log`'s Windows

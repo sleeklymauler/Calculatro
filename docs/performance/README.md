@@ -78,9 +78,9 @@ jokers:
   the best-discard scenarios).
 
 ```
-.venv\Scripts\python tests\perf\benchmark.py                       # everything, 5 runs each
-.venv\Scripts\python tests\perf\benchmark.py -k "Four Fingers" -k House   # ids containing both
-.venv\Scripts\python tests\perf\benchmark.py --compare tests\perf\baseline.json --markdown
+uv run python tests\perf\benchmark.py                       # everything, 5 runs each
+uv run python tests\perf\benchmark.py -k "Four Fingers" -k House   # ids containing both
+uv run python tests\perf\benchmark.py --compare tests\perf\baseline.json --markdown
 ```
 
 - Each scenario runs up to `--repeat` times (default 5), stopping once its
@@ -139,7 +139,7 @@ the mean in `tests/perf/baseline.json` (+0.1 s). These tests are marked
 `perf` and skipped by a plain `pytest`:
 
 ```
-.venv\Scripts\python -m pytest -m perf
+uv run pytest -m perf
 ```
 
 They run in one process, not one per core as the other tests do: with `-m perf`,
@@ -162,7 +162,7 @@ machine:
   change is checked to be intended, write the new results there:
 
   ```
-  .venv\Scripts\python tests\perf\benchmark.py -k "Some scenario" --update-expected
+  uv run python tests\perf\benchmark.py -k "Some scenario" --update-expected
   ```
 
   (`--from FILE --update-expected` takes them from a saved run instead.)
@@ -173,7 +173,7 @@ machine:
   after an engine change:
 
   ```
-  .venv\Scripts\python tests\perf\benchmark.py --repeat 5 --budget 120 --save tests\perf\baseline.json
+  uv run python tests\perf\benchmark.py --repeat 5 --budget 120 --save tests\perf\baseline.json
   ```
 
   With `-k`, `--save` replaces only those scenarios' timings in the file.
@@ -190,9 +190,9 @@ Fingers work (commit `7d2af71`).
 ```
 git worktree add --detach ..\calculatro-before 7d2af71
 $env:PYTHONPATH = "..\calculatro-before"
-.venv\Scripts\python tests\perf\benchmark.py --save before.json
+uv run python tests\perf\benchmark.py --save before.json
 Remove-Item Env:PYTHONPATH
-.venv\Scripts\python tests\perf\benchmark.py --compare before.json --markdown
+uv run python tests\perf\benchmark.py --compare before.json --markdown
 git worktree remove ..\calculatro-before
 ```
 
