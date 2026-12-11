@@ -716,6 +716,26 @@ def test_watchdog_stops_attempts_at_their_deadline_and_over_the_memory_limit():
             assert unseen.is_set() and unseen.reason == MEMORY
 
 
+def test_watchdog_marks_an_attempt_stopped_for_memory_with_others_running_as_crowded():
+    """Its memory may have been theirs, so the report tries it once more (B4)."""
+    used = [2000]
+    watchdog = Watchdog(lambda: used[0], memory_limit=1000, period=3600, grace=0)
+    control = Control(watchdog)
+    with control.limited(3600) as alone:
+        watchdog.check()
+    assert alone.reason == MEMORY and not alone.crowded
+    with control.limited(3600) as first, Control(watchdog).limited(3600) as other:
+        watchdog.check()
+    assert first.crowded and other.crowded  # in the app, both are stopped
+
+    def crowded_out(attempt):
+        with Control(watchdog).limited(3600):
+            watchdog.check()
+        raise Cancelled  # as the engine does, once stopped
+
+    seen = limited(control, 3600, crowded_out)
+    assert seen == TooSlow(MEMORY) and seen.crowded and not TooSlow(MEMORY).crowded  # equality ignores it
+
 def test_each_state_sets_the_memory_limit_from_the_setting():
     watchdog = Watchdog()
     limits: list[int] = []

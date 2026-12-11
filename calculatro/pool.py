@@ -159,6 +159,7 @@ class _Entry:
     """A task on its way through a ProcessRunner. Also what the job's control and the watchdog stop
     (`Control.attach`): `stop`, `grown` and `shed` are the watchdog's (worker.Watchdog)."""
     deadline = float("inf")  # the worker process stops it for time itself
+    crowded = False  # stopped for memory with other tasks running, which the worker can't tell (worker.Watchdog)
 
     def __init__(self, runner: ProcessRunner, number: int, task: Task, control: Control, priority: int):
         self.runner, self.number, self.task, self.control, self.priority = runner, number, task, control, priority
@@ -410,6 +411,8 @@ class ProcessRunner(Runner):
         if entry.moved and kind == "cancelled" and not entry.future.done():
             self._wait_again(entry)
         elif kind == "ok":
+            if entry.crowded and isinstance(found, TooSlow) and found.limit == MEMORY:
+                found = replace(found, crowded=True)
             self._finish(entry, found, seconds=seconds)
         elif kind == "failed":
             self._finish(entry, error=TaskFailed(*found), seconds=seconds)
@@ -615,7 +618,7 @@ class ProcessRunner(Runner):
                 return False
             if worker is not max(self._workers, key=lambda w: process.memory_used(w.handle)):
                 return False
-            self._finish(entry, TooSlow(MEMORY))
+            self._finish(entry, TooSlow(MEMORY, crowded=entry.crowded))
             self._end(worker, restart=True)
             self._dispatch()
             return True

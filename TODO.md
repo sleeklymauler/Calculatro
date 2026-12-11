@@ -79,14 +79,16 @@ is worth pulling forward if bug reports start arriving, and I2 if step 9 leaves 
     Nor would it divide by zero: past the bound `_mark_split`'s range of `k` is empty, so the odds came out 0.
   - Done: both clamp with `_drawable` (also bounded by `len(pool)`, as `marked_kept` exceeds `marked` for
     DNA's unresolved copies). Tested in `test_mark_draws_past_the_pool_are_clamped_alike`.
-- [ ] **B4** **[low] (guess)** A value can be given up on for memory another job used (`worker.py:111-114`, `report.py:273`)
+- [x] **B4** **[low] (guess)** A value can be given up on for memory another job used (`worker.py:111-114`, `report.py:273`)
   - The watchdog stops every running attempt when the process is over the limit. An odds value in its exact pass that was stopped because a best-discard search filled the memory is stored as `TooSlow(MEMORY)` until `odds_basis` changes.
   - Possible fix: retry a value stopped for memory once, after the other job has ended.
   - Settled with worker processes (2026-11-16, P1): the watchdog stops only the largest worker's task, and an exact try stopped for memory beside others is made once more on its own (`_Builder.spread`). With "Cores used" at 1 (Auto on fewer than 8 cores) it's as before.
-- [ ] **B5** **[low] (guess)** Time limits are wall-clock, but the odds job and a search share one interpreter lock (`worker.py`, `__main__.py:366`)
+  - Done (2026-12-11): the watchdog marks an attempt it stops for memory while others are running, in the app or any worker, `crowded` (`TooSlow.crowded`, which equality ignores; a worker's task gets it from its `_Entry`). A value's exact try stopped so is made once more, on one core (`_Builder.attempt`) and with workers (`spread`), where before only the report's own tasks counted as beside it, not a search's. At most once per value. Tested in `test_a_value_stopped_for_memory_beside_another_jobs_task_is_tried_once_more` and `test_watchdog_marks_an_attempt_stopped_for_memory_with_others_running_as_crowded`.
+- [x] **B5** **[low] (guess)** Time limits are wall-clock, but the odds job and a search share one interpreter lock (`worker.py`, `__main__.py:366`)
   - With a search running, a value's quick try (0.25 s) gets about half the work done, so which values show as slow depends on what else is running. The same goes for the 30 s limits.
   - See P1: a search in its own process would fix both.
   - Settled with worker processes (2026-11-16, P1): each task has a process to itself, and its limit starts when a worker starts it. With "Cores used" at 1 it's as before.
+  - Accepted on one core (2026-12-11): the fix there would be deadlines in each thread's CPU time (Windows' `GetThreadTimes`), too much for a low-severity effect, or one worker process for 1 core, which would make a search and the odds wait for each other. Documented in [architecture.md](docs/architecture.md#the-app) ("Deadlines are wall-clock"); goes in the README's known limitations (D8).
 - [x] **B6** **[low] (guess)** With many slow rows, the first approximation may be late (`report.py:281-290`)
   - Every value gets its quick try (0.25 s each) before any estimate is made. A full panel has up to 36 values, so in the worst case that's about 9 s of "Calculating..." before the first asterisked value.
   - `unchecked` only shortens this for the hand's sorts. Consider estimating a value straight after its quick try fails, or a budget for the whole quick pass.
@@ -188,9 +190,10 @@ is worth pulling forward if bug reports start arriving, and I2 if step 9 leaves 
   - Rows, "Any target", `_union_by_suit`'s terms and a search's choices are independent, but everything runs on one thread. A persistent process pool, or at least the search in its own process, would also make the time limits mean the same thing whatever else is running.
   - Planned (2026-11-16) in [docs/plans/parallelism.md](docs/plans/parallelism.md).
   - Done (2026-11-16), phases 0 to 3: the "Cores used" setting, worker processes (`pool.py`), a report's values and a search's choices side by side. See [architecture.md](docs/architecture.md#worker-processes) and the plan's "Results". Phase 4 (inside one value) is deferred. Checked in game: no stutter under `start /affinity 3`.
-- [ ] **P2** **[med] (carried)** "Any target" best-discard on 10 or 11 cards when the best odds are below 1 (`search.py`)
+- [x] **P2** **[med] (carried)** "Any target" best-discard on 10 or 11 cards when the best odds are below 1 (`search.py`)
   - See "What's still slow" in `docs/performance/best-discard.md`. It now ends in estimates after 30 s rather than never, but it's still the slowest common case.
   - With 4 cores used (2026-11-16, P1): 11 cards holding no target takes 1.9 s against 4.6 s. Not a quarter, and nothing on a PC where Auto picks 1 core, so this stays open.
+  - Closed (2026-12-11): 4.7 s on one core, 1.8 s on 4, 1.1 s on 8, against a 30 s limit, so it's speed, not a bug; Four Fingers + Shortcut on 8 cards, once the same at 2 s, now takes 0.18 s. Still listed in `docs/performance/best-discard.md`'s "What's still slow", now with these numbers.
 - [x] **P3** **[low-med] (guess)** Large pattern tuples are hashed again and again as cache keys
   - Measured (2026-11-13): nothing. Profiled the slowest Four Fingers + Shortcut scenarios (wild deck under The
     House, The Mark sorted): `Requirement.__hash__` runs a few hundred times per scenario, 0.0% of the time.
@@ -462,7 +465,7 @@ is worth pulling forward if bug reports start arriving, and I2 if step 9 leaves 
 - [ ] **D7** **[low] (guess)** Check the README covers what's been added since it was written
   - The settings page (the gear, face-down hints, the memory limit), approximate values (`*`), values given up on (`?`, "Too slow"), and what an estimated best discard means. The Usage section mentions none of them.
 - [ ] **D8** **[low] (carried)** Add "Known limitations" to the README
-  - Best discard looks one discard ahead. Windows only. Other mods (custom ranks, suits, enhancements, bosses) are untested. The slowest odds end as estimates.
+  - Best discard looks one discard ahead. Windows only. Other mods (custom ranks, suits, enhancements, bosses) are untested. The slowest odds end as estimates. On one core (Auto on fewer than 8), a best-discard search slows the odds beside it, so more of them may end as estimates (B5).
 - [x] **D9** **[low] (carried)** `docs/jokers.md:130`, `224`: Splash is tagged `rule`, but `rules.RULE_JOKERS` doesn't have it and its own section says it changes no hand
 - [x] **D10** **[low] (seen)** Small ones
   - `search.lua:4`: "each target hand's search button"; card rows have one too. (carried)

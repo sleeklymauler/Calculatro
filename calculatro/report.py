@@ -317,6 +317,10 @@ class _Builder:
             tried = self.runner.submit(tasks.Odds(self.state, row, discard, seconds), self.cancel,
                                        tasks.QUICK if before is None else tasks.EXACT)
             found = tried.result()
+            if before is not None and isinstance(found, TooSlow) and found.crowded:
+                # Stopped for memory beside another job's task (a search), which was stopped with it: once more.
+                found = self.runner.submit(tasks.Odds(self.state, row, discard, seconds), self.cancel,
+                                           tasks.EXACT).result()
             known[k] = SLOW if isinstance(found, TooSlow) and before is None else found
             if before is None and isinstance(found, TooSlow):
                 unchecked = unchecked or evidence_unchecked(self.state, discard, self.session)
@@ -396,15 +400,19 @@ class _Builder:
             found_more()
 
         again: list[tuple[tuple, Target | CardQuery, list[int]]] = []  # stopped for memory, perhaps another's
+        retried: set[tuple] = set()
         for k, (row, discard) in self.todo:
             if known.get(k) is SLOW and not isinstance(self.value(row, discard), Fraction):
                 start(tasks.EXACT, k, row, discard)
         while running or again:
             if not running:
                 beside.clear()
-                start(tasks.EXACT, *again.pop(0))  # on its own
+                start(tasks.EXACT, *again.pop(0))  # on its own, but for another job's tasks (a search)
             tried, found, _, k, row, discard = finished()
-            if found == TooSlow(MEMORY) and tried in beside:
+            # Beside this report's other tasks, or another job's (`crowded`, which the watchdog knows).
+            if (isinstance(found, TooSlow) and found.limit == MEMORY and (tried in beside or found.crowded)
+                    and k not in retried):
+                retried.add(k)
                 again.append((k, row, discard))
                 continue
             known[k] = found

@@ -179,10 +179,11 @@ took the 11-card hand holding a Full House from 3.5 s to about 0.5 s.
   per-suit terms, and each of about 200 choices costs four 3 ms searches.
   Four Fingers alone is under 1 s.
 - **"Any target" on a big hand whose best odds are below 1**: several
-  seconds on 11-card hands (the scenario "11 cards, holding no target"). The
+  seconds on 11-card hands (the scenario "11 cards, holding no target": 4.7 s
+  on one core, 1.8 s on 4 and 1.1 s on 8, on 2026-12-11). The
   sum bound is 1 for over 400 of about 1000 choices, a miss proves nothing since the best is below 1 too, and each exact union
   costs about 10 ms, so that's almost all the time. Four Fingers + Shortcut on
-  8 cards is the same (about 2 s, 185 choices of 219).
+  8 cards was the same (about 2 s), but now takes under 0.2 s.
 - **Crimson Heart with no discards left**, where the selection is played and
   the boss then swaps which joker is debuffed (`engine.rules_after`): each
   odds value averages over the rules left by the swap, and the search can

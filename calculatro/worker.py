@@ -5,7 +5,7 @@ import threading
 import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, cast
 
 from .engine import Cancelled, gc_paused
@@ -35,8 +35,10 @@ LIMITS = Limits()
 
 @dataclass(frozen=True)
 class TooSlow:
-    """A calculation given up on: `limit` (TIME or MEMORY) stopped it."""
+    """A calculation given up on: `limit` (TIME or MEMORY) stopped it. `crowded`, for MEMORY: others were
+    running when it was stopped, so the memory may have been theirs (`Watchdog`). Equality ignores it."""
     limit: str
+    crowded: bool = field(default=False, compare=False)
 
 
 class Attempt:
@@ -47,6 +49,7 @@ class Attempt:
     def __init__(self, seconds: float):
         self.deadline = time.monotonic() + seconds
         self.reason: str | None = None
+        self.crowded = False  # stopped for memory with others running (`Watchdog`)
         self._event = threading.Event()
         self._lock = threading.Lock()
 
@@ -81,6 +84,10 @@ class Watchdog:
     attempt may use as much again before it looks.) If the memory hasn't fallen
     by then, a worker process whose task it stopped is ended (`shed`), which
     frees its memory at once, before any more are stopped.
+
+    An attempt stopped for memory while others were running, in the app or
+    any worker process, is marked `crowded`: what filled the memory may have
+    been theirs, so it's worth trying once more (report._Builder).
     """
 
     def __init__(self, memory: Callable[[], int] | None = None, memory_limit: int = 0, period: float = 0.02,
@@ -121,20 +128,33 @@ class Watchdog:
             stopped, self._stopped = self._stopped, []
             if any([shed() for a in stopped if (shed := getattr(a, "shed", None)) is not None]):
                 return  # a process was ended: look at the memory again before stopping more
-            self._stopped = self._largest(attempts)
+            running = self._running(attempts)
+            self._stopped = self._largest(running)
             for attempt in self._stopped:
+                attempt.crowded = len(running) > 1
                 attempt.stop(MEMORY)
             if self._stopped:
                 self._freeing = now
 
     @staticmethod
-    def _largest(attempts: list[Any]) -> list[Any]:
-        """The attempts of the process that has grown most: each worker process's task is its own, and those
-        running in the app (which don't say how much it has grown) are one, the largest only if alone."""
-        own = [a for a in attempts if not hasattr(a, "grown")]
-        remote = [(grown, a) for a in attempts if hasattr(a, "grown") and (grown := a.grown()) is not None]
+    def _running(attempts: list[Any]) -> list[tuple[int | None, Any]]:
+        """The attempts running now, each with how much its process has grown: those in the app, which don't
+        say (None), and the tasks worker processes are running (`grown`), not those waiting for one."""
+        running: list[tuple[int | None, Any]] = []
+        for attempt in attempts:
+            if not hasattr(attempt, "grown"):
+                running.append((None, attempt))
+            elif (grown := attempt.grown()) is not None:
+                running.append((grown, attempt))
+        return running
+
+    @staticmethod
+    def _largest(running: list[tuple[int | None, Any]]) -> list[Any]:
+        """Of those running (`_running`), the attempts of the process that has grown most: each worker
+        process's task is its own, and those in the app are one, the largest only if alone."""
+        remote = [(grown, a) for grown, a in running if grown is not None]
         if not remote:
-            return own
+            return [a for _, a in running]
         return [max(remote, key=lambda found: found[0])[1]]
 
     def _run(self) -> None:
@@ -240,7 +260,7 @@ def limited[T](cancel: Control | threading.Event | None, seconds: float, fn: Cal
             return fn(attempt)
         except Cancelled:
             if attempt.reason in (TIME, MEMORY) and not cancel.is_set():
-                return TooSlow(attempt.reason)
+                return TooSlow(attempt.reason, crowded=attempt.reason == MEMORY and attempt.crowded)
             raise
 
 

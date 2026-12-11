@@ -149,10 +149,15 @@ imports from `engine` itself, which re-exports what it uses (`engine/__init__.py
   sets, saying which (`reason`: `TIME`, `MEMORY`, or the job's). One `worker.Watchdog` thread checks
   them every 20 ms: a deadline passed, or the app's committed memory (`process.memory_used`) over
   `process.memory_limit`, which stops every running attempt, of both jobs (with
-  [worker processes](#worker-processes), only the largest one's). The limit is the player's
+  [worker processes](#worker-processes), only the largest one's). One stopped for memory while others were
+  running, of either job, is marked `crowded` (`TooSlow.crowded`): the memory may have been theirs, so a
+  report makes a value's exact try stopped so once more (`report._Builder`). The limit is the player's
   "Memory limit" setting (1, 2, 4 or 8 GB; 2 by default), or half the computer's memory as installed
   (`process.installed_memory`) if that's less. Each state sets it (`run_watch`'s `memory_limit`), and
-  it's part of `odds_basis` and `search_basis`, so changing it tries again what was given up on. A part stopped by a limit is `worker.TooSlow`; one stopped by a new state still
+  it's part of `odds_basis` and `search_basis`, so changing it tries again what was given up on. Deadlines are
+  wall-clock: on one core, a search and the odds job share the interpreter lock, so with both running each
+  gets about half its time's work done, and a value may be given up on that would finish alone (with worker
+  processes, each task has a process to itself). A part stopped by a limit is `worker.TooSlow`; one stopped by a new state still
   raises `Cancelled`. Python gives a stopped calculation's memory back to Windows as it unwinds (2 GB in
   about 0.4 s), so the limit is on the app's memory, not its growth; the watchdog stops nothing for
   memory again until it falls below the limit or 2 s pass (`grace`), so another job's next part isn't
@@ -258,7 +263,8 @@ odds file. With 1, there are no workers and the app is as described above (`pool
   through each worker's process handle). Over it, the watchdog stops only the task of the worker that
   has grown most. A worker that doesn't give the memory back within the grace is ended and replaced,
   which frees it at once. So is one left holding more than a quarter of the limit after a task. An
-  exact try stopped for memory with others beside it is made once more on its own.
+  exact try stopped for memory beside another of the report's tasks is made once more on its own, and one
+  stopped beside another job's task (`crowded`) once more too.
 - **Cancelling.** A cancelled task is over for its job at once. Its worker has 2 s to answer
   (`CANCEL_GRACE`) before it's ended and replaced, which also covers a hang inside a calculation. A
   late result is dropped: every task has a number.

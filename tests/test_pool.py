@@ -132,6 +132,7 @@ def test_tasks_and_their_results_pickle():
             found = task.run(None, engine.Session())
             assert pickle.loads(pickle.dumps(found)) == found
     assert pickle.loads(pickle.dumps(TooSlow(MEMORY))) == TooSlow(MEMORY)
+    assert pickle.loads(pickle.dumps(TooSlow(MEMORY, crowded=True))).crowded
     with pytest.raises(TypeError, match="without its text"):
         pickle.dumps(replace(query, text=""))
 
@@ -316,6 +317,7 @@ def test_over_the_memory_limit_only_the_largest_workers_task_is_stopped(workers)
     wait_for(lambda: any(w.entry for w in made.runner._workers))
     large = Job(lambda control: made.run(Do("hog", 400 * MB, row="large"), control), watchdog)
     assert large.wait(10) and large.result() == TooSlow(MEMORY)
+    assert large.result().crowded  # beside the small one, which the worker can't tell
     assert not small.wait(0.3)
     wait_for(lambda: made.runner.memory_used() < 300 * MB)  # given back
     small.cancel()
@@ -330,7 +332,7 @@ def test_a_worker_that_keeps_the_memory_is_ended(workers):
     other = Job(lambda control: made.run(Do("wait", 60, row="other"), control), watchdog)
     wait_for(lambda: any(w.entry for w in made.runner._workers))
     deaf = Job(lambda control: made.run(Do("deaf_hog", 400 * MB), control), watchdog)
-    assert deaf.wait(10) and deaf.result() == TooSlow(MEMORY)
+    assert deaf.wait(10) and deaf.result() == TooSlow(MEMORY) and deaf.result().crowded
     assert not other.wait(0.3)  # under the limit again: nothing else is stopped
     wait_for(lambda: len(made.pids()) == 2 and made.runner.wait_ready())
     assert len(made.pids() & before) == 1 and made.runner._deaths == 0

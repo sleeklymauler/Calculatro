@@ -499,13 +499,18 @@ def test_side_by_side_any_targets_try_is_cancelled_once_its_bounds_meet(monkeypa
     assert found.targets[0].keep == 1 and not found.partial
 
 
+CROWDED = "crowded"
+
+
 def stopped_for_memory(calls: list[str], tries: dict[str, list]):
     """A stand-in for `evaluate_discard`: each target's tries in turn, by its name, are a number of seconds it
-    takes (stopping when cancelled), or MEMORY, for one stopped at the memory limit at once."""
+    takes (stopping when cancelled), or MEMORY, for one stopped at the memory limit at once, or CROWDED, for one
+    stopped so with another job's task running (as the watchdog marks it)."""
     def evaluate(state, target, discard, cancel=None, **_):
         calls.append(target.name)
         step = tries[target.name][calls.count(target.name) - 1] if target.name in tries else 0
-        if step == MEMORY:
+        if step in (MEMORY, CROWDED):
+            cancel.crowded = step == CROWDED
             cancel.stop(MEMORY)
             raise Cancelled
         return taking({target.name: step})(state, target, discard, cancel)
@@ -531,6 +536,24 @@ def test_side_by_side_a_value_stopped_for_memory_beside_another_is_tried_once_mo
     calls.clear()
     found = build_report(STATE, targets[:1], cancel=Control(), runner=ThreadRunner(2), limits=limits)
     assert found.targets[0].keep == TooSlow(MEMORY) and calls.count("Flush") == 2
+
+
+@pytest.mark.parametrize("cores", [1, 2])
+def test_a_value_stopped_for_memory_beside_another_jobs_task_is_tried_once_more(monkeypatch, cores):
+    """Beside a search, say, whose memory it may have been (B4): with worker processes or without."""
+    calls: list[str] = []
+    limits = Limits(quick=0.05, approx=0.05, exact=5)
+
+    def flush(*tries) -> TooSlow | Fraction | None:
+        calls.clear()
+        monkeypatch.setattr(tasks, "evaluate_discard", stopped_for_memory(calls, {"Flush": list(tries)}))
+        found = build_report(STATE, [get_target("Flush")], cancel=Control(Watchdog(period=0.005)), limits=limits,
+                             runner=ThreadRunner(2) if cores > 1 else None)
+        return found.targets[0].keep
+
+    assert flush(10, CROWDED, 0) == Fraction(1, 2) and calls.count("Flush") == 3
+    assert flush(10, CROWDED, CROWDED, 0) == TooSlow(MEMORY) and calls.count("Flush") == 3  # only once
+    assert flush(10, MEMORY, 0) == TooSlow(MEMORY) and calls.count("Flush") == 2  # its own memory
 
 
 def test_no_limits_without_a_job(monkeypatch):
