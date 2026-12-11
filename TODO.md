@@ -13,7 +13,8 @@ Nothing here was reproduced. Each item says how sure it is:
 Severity is **[high]**, **[med]** or **[low]**. Line numbers are as of this commit.
 
 Each item has a label, a letter for its section and a number: **B** bugs, **R** app robustness, **M** mod,
-**P** performance, **A** architecture, **T** tests, **C** tooling and CI, **D** docs, **I** ideas.
+**P** performance, **A** architecture, **T** tests, **C** tooling and CI, **D** docs, **I** ideas, **G** the
+GitHub repo before the public release (added 2026-12-11, with C7 to C10 and I11 to I14).
 
 ## Recommended order
 
@@ -56,6 +57,41 @@ them. Within a step, the items are in the order to take them. Every item is in e
 
 The remaining ideas (I2 to I10) come after all of this, in whatever order suits. I10 (`calculatro odds FILE`)
 is worth pulling forward if bug reports start arriving, and I2 if step 9 leaves slow reports as they are.
+
+**Before 1.0.0** (a pre-release check of 2026-12-11): G1, G2 with C7, G3, G4, then C8, C9, G5, G6 and C10.
+G1 and G2 matter most: the merge rules don't hold today, and the release workflow has never run. G3 removes
+this file, so move whatever is still open here into issues first. I11 to I14 are for after the launch.
+
+## Before 1.0.0
+
+Repo settings and public-facing files, checked with `gh api` on 2026-12-11.
+
+- [ ] **G1** **[high] (seen)** The `main` ruleset ("Merge Tests") is bypassed on every merge
+  - It requires one approving review from a code owner, and `CODEOWNERS` names only the maintainer, who can't
+    approve their own pull requests. So every merge goes through the "always" bypass, which also skips the
+    required `lint` and `test` checks and allows direct pushes to `main`.
+  - Set required approvals to 0 (outside pull requests still need the maintainer to merge them), keep the
+    required checks, and remove the bypass or change it to "pull request" mode.
+  - Allow one merge method (squash, say; merge, squash and rebase are all on), and turn on "Automatically
+    delete head branches".
+- [ ] **G2** **[high] (seen)** The release workflow has never run
+  - No tags or releases yet, so `release.yml` first runs on release day. Bump `0.1.0` to `1.0.0` in
+    `pyproject.toml`, `lovely.toml`, `Calculatro.json` and `calculatro/__init__.py` (`test_versions_match`
+    checks they agree; the build checks the tag), and dry-run the workflow first: push a throwaway tag to a
+    fork, or use C7.
+- [ ] **G3** **[med] (seen)** This file is tracked in a public repo
+  - Move what's still open (I2 to I9, I11 to I14, anything else not done) into GitHub issues, labelled
+    `enhancement` or `good first issue`, and delete `TODO.md`.
+- [ ] **G4** **[med] (seen)** No security policy
+  - No `SECURITY.md`, and private vulnerability reporting is off. The mod starts a local process and reads files
+    from `%AppData%`. Turn on private reporting and add a short `SECURITY.md` saying how to report.
+- [ ] **G5** **[low] (seen)** Release tags and releases can be changed
+  - Add a tag ruleset for `refs/tags/v*` and turn on immutable releases, so a published release can't be
+    re-tagged or edited.
+- [ ] **G6** **[low] (seen)** The repo page and issue templates
+  - No topics or homepage: add `balatro`, `balatro-mod`, `lovely`, `probability`, and a social preview image.
+  - `blank_issues_enabled: true` in `.github/ISSUE_TEMPLATE/config.yml`: set it to `false`, so every report
+    goes through the bug template and arrives with the state and odds files.
 
 ## Bugs and correctness
 
@@ -455,6 +491,18 @@ is worth pulling forward if bug reports start arriving, and I2 if step 9 leaves 
 - [x] **C6** **[low] (carried)** The suite takes about 3.5 minutes; try `pytest-xdist`
   - Done: `-n auto` in `addopts`. 300 s serial, 25 s on 32 cores, with no failures in repeated runs or at 64
     workers. `-m perf` runs serially (`tests/conftest.py`), and `-n0` skips the workers' few seconds of startup.
+- [ ] **C7** **[med] (seen)** No way to run the release workflow without publishing
+  - Add a `workflow_dispatch` trigger to `release.yml` that lints, tests and builds, but skips
+    `gh release create` (and the tag check in `build_release.ps1`). This is the dry run for G2.
+- [ ] **C8** **[med] (seen)** `release.yml` pins its actions by tag
+  - It has `contents: write`, so a moved tag on `actions/checkout` or `setup-uv` could change a release. Pin
+    by commit SHA (with the version in a comment); Dependabot updates SHA pins too. Do `ci.yml` as well.
+- [ ] **C9** **[low] (seen)** Players can't check the release zip
+  - Put the zip's SHA-256 in the release notes, or add `actions/attest-build-provenance` (needs
+    `id-token: write` and `attestations: write`).
+- [ ] **C10** **[low] (seen)** The fuzz tests never run in CI
+  - A weekly scheduled workflow running `pytest -m fuzz` with a random `--fuzz-base` (printed, so a failure
+    can be reproduced) would cover new states each week without slowing pull requests.
 
 ## Docs
 
@@ -503,3 +551,11 @@ Not findings, and none of them new since the last review except the first two.
 - [ ] **I9** A configurable hotkey, and controller support for the panel's buttons
 - [x] **I10** `calculatro odds FILE` to print one report and exit, for reproducing a bug report's state file; `--version`
   - `calculatro odds` done with A9, `--version` on 2026-12-11 (`test_version`).
+- [ ] **I11** Tell players when a new release is out
+  - Updating is by hand (README, "Updating"). An opt-in check of GitHub's latest-release API, with a small
+    "update available" note on the panel. Off by default, or the README says what it sends.
+- [ ] **I12** List the mod where Balatro players find mods, such as the community mod index the mod managers
+  read; `Calculatro.json` already has the Steamodded metadata
+- [ ] **I13** Write the 1.0.0 release notes by hand: a short "what it does" with a GIF (`--generate-notes` only
+  lists pull request titles; it's fine for later releases)
+- [ ] **I14** Turn on GitHub Discussions, if questions start arriving as issues
