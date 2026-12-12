@@ -16,6 +16,7 @@ local array, encode = json.array, json.encode
 local deepen_shadows, strike_through, bounce_text = uibox.deepen_shadows, uibox.strike_through, uibox.bounce_text
 local steady_buttons, hover_popups = uibox.steady_buttons, uibox.hover_popups
 local register_once, remove_box = uibox.register_once, uibox.remove_box
+local save_focus, restore_focus = uibox.save_focus, uibox.restore_focus
 
 -- Only while playing a blind: not in the shop, blind select, booster packs,
 -- round results, or with a menu (run info, deck view, options) open. Also
@@ -230,8 +231,11 @@ function Calculatro.refresh_panel()
         Calculatro.panel_key = key
         return
     end
-    -- The new panel animates from where this one is drawn.
+    -- The new panel animates from where this one is drawn. Keep the game
+    -- controller's focus across a rebuild, so a page's or a row's button stays
+    -- under the cursor and the next A press still does the same thing.
     local from = panel and panel.UIRoot and same_place and Calculatro.drawn_layout(panel, Calculatro.clock) or nil
+    local focus = save_focus(panel)
     if panel then remove_box(panel) end
     Calculatro.panel, Calculatro.panel_key, Calculatro.panel_layout, Calculatro.panel_major = nil, nil, nil, nil
     if not model then return end
@@ -243,15 +247,21 @@ function Calculatro.refresh_panel()
     else
         panel = build_odds(model, layout, Calculatro.max_panel_height())
     end
+    restore_focus(panel, focus)
     Calculatro.animate(panel, from)
     Calculatro.panel, Calculatro.panel_key, Calculatro.panel_layout, Calculatro.panel_major = panel, key, layout, G.deck
 end
 
-function Calculatro.key_pressed(key)
-    if key ~= Calculatro.toggle_key or not Calculatro.in_blind() then return end
+-- Shared by the C hotkey and the gamepad binding (controller.lua).
+function Calculatro.toggle_panel()
+    if not Calculatro.in_blind() then return end
     if G.CONTROLLER and G.CONTROLLER.text_input_hook then return end
     Calculatro.visible = not Calculatro.visible
     if not Calculatro.visible then Calculatro.editor, Calculatro.settings_open = nil, nil end
+end
+
+function Calculatro.key_pressed(key)
+    if key == Calculatro.toggle_key then Calculatro.toggle_panel() end
 end
 
 -- G.FUNCS.calculatro_button, run by the panel's buttons (see `button`).

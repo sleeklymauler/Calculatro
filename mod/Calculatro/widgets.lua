@@ -177,7 +177,8 @@ end
 -- its popup while hovered (see hover_popups). `card`: {key, name, about}.
 local function card_name_cell(card, w)
     return { n = G.UIT.C, config = { id = 'calculatro_name_' .. card.key, align = 'cl', minw = w, maxw = w,
-                                     collideable = true, calculatro_popup = { name = card.name, about = card.about } }, nodes = {
+                                      collideable = true, focus_args = {},
+                                      calculatro_popup = { name = card.name, about = card.about } }, nodes = {
         name_label(Calculatro.fit_label(card.name, w, SCALE)),
     } }
 end
@@ -255,7 +256,7 @@ local function button(nodes, action, opts)
         id = opts.id, align = opts.align or 'cm', minw = opts.w, maxw = opts.w, minh = opts.h, r = 0.06,
         colour = enabled and opts.colour or opts.off_colour or G.C.BLACK,
         outline = opts.outline, outline_colour = opts.outline and G.C.WHITE or nil,
-        shadow = true, hover = enabled or nil,
+        shadow = true, hover = enabled or nil, focus_args = enabled and {} or nil,
         button = enabled and 'calculatro_button' or nil, calculatro_action = action,
     }, nodes = nodes }
 end

@@ -28,6 +28,7 @@ from panel_driver import (
     label_for,
     panel_texts,
     path,
+    press_controller,
     read_state,
     reply,
     track,
@@ -1519,6 +1520,69 @@ def test_panel_hidden_outside_blinds_and_by_hotkey(lua, tmp_path):
     mod.key_press("c")
     mod.update(0.1)
     assert panel_texts(rt)
+
+
+def test_gamepad_toggles_the_panel_and_b_closes_a_page(lua, tmp_path):
+    """The binding uses the game controller's registry, so it works with hidden panels and pages too."""
+    rt, mod = lua
+    mod.update(1.0)
+    answer(lua, tmp_path)
+    mod.update(0.1)
+    assert panel_texts(rt)
+    press_controller(lua, 'triggerleft')
+    assert panel_texts(rt) is None
+    press_controller(lua, 'triggerleft')
+    assert panel_texts(rt)
+    assert click(lua, 'calculatro_open')
+    press_controller(lua, 'b')  # B closes the editor instead of stealing a card press in a blind
+    assert mod.editor is None and 'Hands@muted' in panel_texts(rt)
+    press_controller(lua, 'b')  # and no longer bound once the page is closed
+    assert 'Hands@muted' in panel_texts(rt)
+    assert mod.controller_node.button == 'triggerleft'
+
+
+def test_gamepad_hotkey_ignores_text_input_and_blinds(lua, tmp_path):
+    rt, mod = lua
+    rt.execute("G.STATE = G.STATES.SHOP")
+    mod.update(0.1)
+    press_controller(lua, 'triggerleft')
+    assert panel_texts(rt) is None
+    rt.execute("G.STATE = G.STATES.SELECTING_HAND")
+    mod.update(0.1)
+    rt.execute("G.CONTROLLER.text_input_hook = {}")
+    press_controller(lua, 'triggerleft')
+    assert panel_texts(rt)
+    rt.execute("G.CONTROLLER.text_input_hook = nil")
+    press_controller(lua, 'triggerleft')
+    assert panel_texts(rt) is None
+
+
+def test_controller_focus_survives_a_rebuild(lua, tmp_path):
+    """A rebuild snaps the game's cursor back to the button that had focus."""
+    rt, mod = lua
+    mod.update(1.0)
+    answer(lua, tmp_path)
+    mod.update(0.1)
+    node, box = find(rt, 'calculatro_open'), rt.eval("BOXES[#BOXES]")
+    node.UIBox = box
+    rt.execute("G.CONTROLLER.focused.target = ...", node)
+    track(lua, targets=('flush',))
+    mod.update(0.1)
+    snapped = rt.eval("G.CONTROLLER.snap_cursor_to")
+    assert snapped is not None and snapped.config.id == 'calculatro_open'
+    assert find(rt, 'calculatro_open') is not None
+
+
+def test_popup_cells_are_focusable(lua, tmp_path):
+    """Card names and setting names show their popups for the controller's focus too."""
+    rt, mod = lua
+    mod.update(1.0)
+    answer(lua, tmp_path, targets=(), queries=('no face',))
+    mod.update(0.1)
+    assert find(rt, 'calculatro_open').config.focus_args is not None
+    assert find(rt, 'calculatro_name_no face').config.focus_args is not None
+    assert click(lua, 'calculatro_settings')
+    assert find(rt, 'calculatro_setting_name_face_down').config.focus_args is not None
 
 
 def test_panel_rebuilt_after_the_game_removes_it(lua, tmp_path):

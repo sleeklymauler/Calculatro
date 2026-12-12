@@ -44,7 +44,8 @@ The panel only exists in a blind (`Calculatro.in_blind`: `SELECTING_HAND`/`DRAW_
 
 The target editor and the settings stay open while it's hidden like this, and come back as they were
 (View Deck while building a card query, say). They close once the blind they were opened in is over
-(`G.GAME.round` or `G.GAME` changes), or when the player hides the panel with the hotkey.
+(`G.GAME.round` or `G.GAME` changes), or when the player hides the panel with the hotkey (`C`, or the
+controller's left trigger).
 
 ## Placement and size
 
@@ -108,7 +109,8 @@ the game's font: the name loses letters, never its suit icons or count). Every c
 and the editor's list, shows a popup while hovered (`card_name_cell`, `hover_popups`: the game's
 `h_popup`, built anew on each hover) in the panel's colours (light text on `inset_colour`, deeper
 shadows) with the full label and what it means (`about`, written by `builder_about` when the query is
-added and kept with it; queries added before that have none). Mouse only for now.
+added and kept with it; queries added before that have none). The cell has `focus_args`, so the
+controller's focus shows the same popup (see [Controller](#controller)).
 
 ### Approximations and values given up on
 
@@ -123,7 +125,7 @@ allow, or a sample of the hands that could be drawn), then whether the exact odd
 greyed out: it's this snapshot's. One given up on with no approximation shows "?", and its popup says
 "Too slow", then that the exact odds would take too long or use too much memory, by its mark's
 `limit` (`TOO_SLOW`). The popup is on the whole value cell (`calculatro_keep:<key>`,
-`calculatro_discard:<key>`, `calculatro_card:<key>`), since a "*" or "?" alone is hard to hover. A
+`calculatro_discard:<key>`, `calculatro_card:<key>`), since a "*" or "?" alone is hard to hover or focus. A
 Discard value is green or red only when the comparison with Keep is certain: both exact, or their
 ranges apart (the app sends no `trend` otherwise).
 
@@ -167,8 +169,8 @@ panel (the `C` hotkey), hides while the card is dragged, and needs no answer fro
 `observe.lua` watches the hand's order either way, so turning it on mid-hand shows the box at once.
 
 - **No hook.** `refresh_hint` reads `states.hover.is` every frame and builds its own box, set up like
-  the game's card popups (`Card:align_h_popup`). The game shows no popup of its own for a face-down
-  card (`Card:hover`), so the two never meet.
+  the game's card popups (`Card:align_h_popup`), or the card the game's controller has focused.
+  The game shows no popup of its own for a face-down card (`Card:hover`), so the two never meet.
 - **What's known.** `observe.lua` keeps every sort of the hand seen this round, less those that say
   nothing more than the rest (`prune`), so a card kept while its neighbours are discarded keeps its
   window after the draw re-sorts the hand. With no observation of the card there's no box, as after
@@ -241,7 +243,7 @@ The gear after the title's `+` (`settings_cell`) opens the settings page (`setti
 `settings_model`/`settings_definition`), which replaces the odds like the editor until Done, and is
 rebuilt only by its own buttons. Each setting (`SETTINGS`) is a row of its name and its control: an
 On/Off toggle, blue while on, or (`kind = 'cycle'`) the editor's `<` value `>` cycle (`widgets.cycle`)
-through its `choices`, wrapping around, inert while there's only one. Hovering the name shows a popup
+through its `choices`, wrapping around, inert while there's only one. Hovering or focusing the name shows a popup
 saying what it does (its `about`: lines of ASCII broken by hand, since the game's text doesn't wrap,
 passed to `popup_definition` as `text`; a function where they depend on the computer).
 
@@ -330,6 +332,25 @@ true` for them. They don't shake the screen: `steady_buttons` gives each a `clic
 
 Buttons need a box that isn't replaced while they're used, so the editor is rebuilt only when its own
 model changes (its buttons), never by odds. When it closes, see [When it's shown](#when-its-shown).
+
+### Controller
+
+Gamepad buttons work through the game's `G.CONTROLLER`: it already makes a node with `config.button`
+focusable, moves focus with the D-pad or stick, and presses the focused node on A, so the panel's
+buttons need no special handling. Enabled buttons get an empty `focus_args` for the same reason as the
+popup cells (card names, value approximations, the message and setting names): the game can focus
+them and shows their hover popup while focused. Before a rebuild the focused node's `config.id` is
+saved (`uibox.save_focus`); afterwards the cursor snaps to the node with that id in the new box
+(`uibox.restore_focus`), so a rebuild doesn't drop focus onto the hand behind the panel.
+
+`controller.lua` registers one small node with the game's `G.CONTROLLER:add_to_registry`, its public
+way of binding a gamepad button to a click. This needs no Lovely patch into a game file and no global
+override (AGENTS.md): the node is registered while in a blind even when the panel is hidden, so the
+binding can show it again. The binding is `triggerleft` (L2/LT, free while selecting a hand) and
+toggles visibility like `C`. While the target editor or settings is open it becomes `b`, which runs
+the page's `done` action, so B keeps its usual card-deselection in a hand. Marking the old node
+`REMOVED` lets the game drop its registry entry when the binding changes. No button prompts are
+drawn, so there are no glyphs to keep in the game's PlayStation/Xbox style.
 
 ### The editor's size
 

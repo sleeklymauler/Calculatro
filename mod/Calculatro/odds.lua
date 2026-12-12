@@ -282,7 +282,7 @@ local function sections(model, colours)
         local out = cell(w, 'cr', node)
         if popup then
             out.config.id, out.config.collideable, out.config.calculatro_popup = 'calculatro_' .. id, true, popup
-            out.config.calculatro_popup_of = id
+            out.config.focus_args, out.config.calculatro_popup_of = {}, id
         end
         return out
     end
@@ -422,7 +422,7 @@ function Calculatro.definition(model, per)
         local message_cell = cell(message_w, 'cr', message)
         if model.message_popup then  -- the search's word: given up on, from estimates, or keeping the hand
             message_cell.config.id, message_cell.config.collideable = 'calculatro_message', true
-            message_cell.config.calculatro_popup = model.message_popup
+            message_cell.config.focus_args, message_cell.config.calculatro_popup = {}, model.message_popup
         end
         body[1] = row({ title(), plus, gear, message_cell }, TITLE_ROW)
         body[2] = inset(column_nodes)

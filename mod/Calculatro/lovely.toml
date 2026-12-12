@@ -139,6 +139,12 @@ source = "hint.lua"
 before = "main.lua"
 name = "calculatro.hint"
 
+[[patches]]
+[patches.module]
+source = "controller.lua"
+before = "main.lua"
+name = "calculatro.controller"
+
 # Export game state and update the odds panel once per frame (the module throttles itself).
 [[patches]]
 [patches.pattern]
