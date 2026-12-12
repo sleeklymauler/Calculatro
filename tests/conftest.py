@@ -2,6 +2,8 @@
 beside this one: `mocked_game`, `panel_driver`, `hand_driver`, `poker`, `search_oracle`, `state_oracle`, `rounds`
 and `fakes`."""
 
+import sys
+
 import pytest
 
 from calculatro import process, search, tasks
@@ -26,6 +28,19 @@ FUZZ_ALWAYS = 3  # seeds of test_fuzz that run with every `pytest`, so its gener
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption("--fuzz-seeds", type=int, default=1000, help="how many seeds test_fuzz runs with -m fuzz")
     parser.addoption("--fuzz-base", type=int, default=0, help="test_fuzz's first seed")
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Windows-only tests are skipped elsewhere, so a port's test run is green and a real failure stands out.
+    `luajit` FFI tests that use Windows' wide functions are marked in their modules, not here."""
+    for item in items:
+        marks = set(item.keywords)
+        if sys.platform != "win32" and "windows" in marks:
+            item.add_marker(pytest.mark.skip(reason="needs Windows"))
+        elif sys.platform == "win32" and ({"posix", "macos"} & marks):
+            item.add_marker(pytest.mark.skip(reason="needs POSIX"))
+        elif sys.platform != "darwin" and "macos" in marks:
+            item.add_marker(pytest.mark.skip(reason="needs macOS"))
 
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:

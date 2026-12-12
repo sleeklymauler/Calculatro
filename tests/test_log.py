@@ -53,6 +53,7 @@ def test_a_log_at_the_limit_stays(tmp_path):
     assert not (tmp_path / "calculatro.log.1").exists()
 
 
+@pytest.mark.windows
 def test_a_full_log_that_wont_move_keeps_growing(tmp_path):
     """Open elsewhere without sharing deletes, as in some viewers: Windows refuses the rename."""
     path = tmp_path / "calculatro.log"
@@ -63,6 +64,7 @@ def test_a_full_log_that_wont_move_keeps_growing(tmp_path):
     assert not (tmp_path / "calculatro.log.1").exists()
 
 
+@pytest.mark.windows
 @pytest.mark.parametrize("written, shown", [
     (r"C:\Users\Some One\AppData\x.py", r"~\AppData\x.py"),
     (r"c:\users\some one\AppData\x.py", r"~\AppData\x.py"),
@@ -79,12 +81,29 @@ def test_the_home_folder_is_written_as_a_tilde(monkeypatch, tmp_path, written, s
     assert (tmp_path / "calculatro.log").read_text(encoding="utf-8") == shown
 
 
+@pytest.mark.macos
+@pytest.mark.parametrize("written, shown", [
+    ("/Users/Some One/Library/x.py", "~/Library/x.py"),
+    ("/users/some one/Library/x.py", "~/Library/x.py"),
+    ("in /Users/Some One: no", "in ~: no"),
+    ("/Users/Some One", "~"),
+    ("/Users/Some Oneself/x.py", "/Users/Some Oneself/x.py"),
+    ("'/Users/Some One/x.json'", "'~/x.json'"),
+])
+def test_the_macos_home_folder_is_written_as_a_tilde(monkeypatch, tmp_path, written, shown):
+    monkeypatch.setenv("HOME", "/Users/Some One")
+    add(tmp_path / "calculatro.log", written)
+    assert (tmp_path / "calculatro.log").read_text(encoding="utf-8") == shown
+
+
+@pytest.mark.windows
 def test_a_home_at_a_drives_root_isnt_hidden(monkeypatch, tmp_path):
     monkeypatch.setenv("USERPROFILE", "C:\\")
     add(tmp_path / "calculatro.log", r"C:\x.py")
     assert (tmp_path / "calculatro.log").read_text(encoding="utf-8") == r"C:\x.py"
 
 
+@pytest.mark.windows
 def test_the_header_hides_the_home_folder(monkeypatch, tmp_path):
     home = tmp_path / "Some One"
     monkeypatch.setenv("USERPROFILE", str(home))

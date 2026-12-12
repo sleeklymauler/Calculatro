@@ -39,6 +39,9 @@ addopts = "-m 'not perf and not fuzz' -p no:faulthandler -n auto"
 markers = [
     "perf: performance regression tests against tests/perf/expected.json and baseline.json (slow; run with -m perf)",
     "fuzz: random states against brute force, in tests/test_fuzz.py (run with -m fuzz; --fuzz-seeds, --fuzz-base)",
+    "windows: behaviour that needs Windows (or Wine); skipped elsewhere by conftest.py",
+    "posix: behaviour that needs a POSIX system; skipped on Windows by conftest.py",
+    "macos: behaviour that needs macOS; skipped elsewhere by conftest.py",
 ]
 
 [tool.ruff]

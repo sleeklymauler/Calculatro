@@ -50,12 +50,23 @@ def test_one_instance():
     assert not process.claim_instance(name)
 
 
+@pytest.mark.windows
 def test_instance_claimed_again_once_the_first_exits():
     """One that wasn't first doesn't keep the name held after the first exits."""
     name = f"Local\\CalculatroTest-{uuid.uuid4()}"
     assert process.claim_instance(name)
     assert not process.claim_instance(name)
     process._kernel32().CloseHandle(process._mutexes.pop())  # as if the first exited
+    assert process.claim_instance(name)
+
+
+@pytest.mark.posix
+def test_instance_claimed_again_once_the_lock_is_released():
+    """An flock is dropped by the OS when the app exits; closing it here stands in for that."""
+    name = f"Local\\CalculatroTest-{uuid.uuid4()}"
+    assert process.claim_instance(name)
+    assert not process.claim_instance(name)
+    os.close(process._mutexes.pop())  # as if the first exited
     assert process.claim_instance(name)
 
 
@@ -66,7 +77,8 @@ def test_instance_name_is_per_state_file(tmp_path, monkeypatch):
     name = process.instance_name(path)
     assert name != process.instance_name(tmp_path / "other.json")
     assert name == process.instance_name(Path("state.json"))
-    assert name == process.instance_name(Path(str(path).upper()))
+    if sys.platform in ("win32", "darwin"):  # those file systems compare names case-insensitively
+        assert name == process.instance_name(Path(str(path).upper()))
 
 
 def test_instances_of_different_state_files_both_run(tmp_path):
@@ -104,6 +116,7 @@ def test_game_launch_exits_when_already_running(monkeypatch, tmp_path):
     assert not log_path(tmp_path / "state.json").exists()
 
 
+@pytest.mark.windows
 def test_low_priority_is_set_and_handed_to_child_processes():
     """In a child, so the tests' own process keeps its priority. The workers the app starts rely on Windows
     handing the class on (docs/plans/parallelism.md)."""
@@ -131,6 +144,23 @@ def test_only_a_game_launch_lowers_the_priority(monkeypatch, tmp_path):
     assert lowered == [True]
 
 
+@pytest.mark.posix
+def test_low_priority_is_a_nice_value_inherited_by_children():
+    """macOS has no priority classes: the app is niceness +10, and so are the workers it starts."""
+    read = "from calculatro import process; print(process.priority_class())"
+    code = ("from calculatro import process; print(process.set_low_priority(), process.priority_class(), flush=True); "
+            f"subprocess.run([sys.executable, '-c', {read!r}])")
+    code = "import subprocess, sys; " + code
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.split()
+    assert out == ["True", str(process.LOW_PRIORITY_NICE), str(process.LOW_PRIORITY_NICE)]
+
+
+@pytest.mark.posix
+def test_usable_cores_are_the_os_count():
+    assert 1 <= process.usable_cores() <= (os.cpu_count() or 1)
+
+
+@pytest.mark.windows
 @pytest.mark.parametrize(("mask", "cores"), [(1, 1), (3, 2), (0b10110, 3)])
 def test_usable_cores_are_those_in_the_affinity_mask(mask, cores):
     """As under `start /affinity`: a child held to some cores counts only those, where `os.cpu_count()` (and
@@ -175,18 +205,21 @@ PYTHON = getattr(sys, "_base_executable", None) or sys.executable
 
 def test_memory_used_reads_another_process_by_its_handle():
     child = subprocess.Popen([PYTHON, "-c", "import time; held = bytearray(50 * 2**20); time.sleep(60)"])
+    # Windows uses the process's handle (a sentinel for workers); POSIX uses its pid.
+    identity = int(child._handle) if sys.platform == "win32" else child.pid
     try:
         end = time.monotonic() + 10
-        while process.memory_used(int(child._handle)) < 50 * 2**20:
+        while process.memory_used(identity) < 50 * 2**20:
             assert time.monotonic() < end
             time.sleep(0.01)
         assert process.memory_used() > 0
     finally:
         child.kill()
         child.wait()
-    assert process.memory_used(0xFFFFFFF0) == 0  # no such handle
+    assert process.memory_used(0xFFFFFFF0) == 0  # no such process
 
 
+@pytest.mark.windows
 def test_a_job_ends_its_processes_when_its_last_handle_closes():
     """As Windows closes the app's handles when it exits, however it does."""
     job = process.kill_on_close_job()
@@ -201,3 +234,10 @@ def test_a_job_ends_its_processes_when_its_last_handle_closes():
         child.kill()
         child.wait()
     assert not process.add_to_job(0xFFFFFFF0, 0xFFFFFFF0)
+
+
+@pytest.mark.posix
+def test_there_is_no_job_object_on_posix():
+    """Workers end with the app by their pipe, not by a job object (pool.py)."""
+    assert process.kill_on_close_job() is None
+    assert process.add_to_job(1, 1) is False

@@ -7,8 +7,10 @@ Calculatro.reported = {}
 local LOG_FILE = Calculatro.data_dir .. '/' .. Calculatro.data_files.log
 
 -- Writes the home folder as `~`, as the app's log does (log.py): players post
--- the log publicly, and the folder's path holds their Windows username. The
--- game's name for it, since it's UTF-8 like launch.txt and the save directory.
+-- the log publicly, and the folder's path holds their username. Folding `/` into
+-- `\` also matches macOS's `/Users/<name>` paths; lowercasing is fine because
+-- both Windows and macOS's default file systems compare names case-insensitively.
+-- The game's name for it, since it's UTF-8 like launch.txt and the save directory.
 local function hide_home(text)
     local function folded(s) return (s:lower():gsub('/', '\\')) end  -- each byte stays in its place
     local get = love.filesystem.getUserDirectory

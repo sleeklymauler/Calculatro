@@ -5,6 +5,7 @@ they agree. The mod creates the folder as it starts, and moves the files of vers
 """
 
 import os
+import sys
 from pathlib import Path
 
 DATA_DIR = "calculatro_data"
@@ -19,9 +20,19 @@ def data_dir(save_dir: Path) -> Path:
     return save_dir / DATA_DIR
 
 
+def save_dir() -> Path:
+    """The game's save directory: %APPDATA%\\Balatro on Windows, ~/Library/Application Support/Balatro on
+    macOS (as Lovely's README and SteamDB give it), and ~/.local/share/Balatro for native Linux."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Balatro"
+    if sys.platform == "win32":
+        return Path(os.environ["APPDATA"]) / "Balatro"
+    return Path.home() / ".local" / "share" / "Balatro"
+
+
 def default_state_path() -> Path:
     """The state file in the game's save directory."""
-    return data_dir(Path(os.environ["APPDATA"]) / "Balatro") / STATE_FILE
+    return data_dir(save_dir()) / STATE_FILE
 
 
 def odds_path(state_path: Path) -> Path:

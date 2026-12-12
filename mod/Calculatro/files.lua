@@ -13,32 +13,61 @@ local DATA_DIR, STATE_FILE, ODDS_FILE = worker.DATA_DIR, worker.STATE_FILE, work
 -- Files
 ---------------------------------------------------------------------------
 -- Files go through love.filesystem, with names relative to the save directory,
--- or Windows' wide functions, never Lua's own: the save directory's path is
--- UTF-8, which those read in the system's ANSI code page, so they can't find it
--- if the Windows username isn't plain ASCII.
+-- or the platform's FFI functions, never Lua's own: on Windows the save directory's
+-- path is UTF-8, which Lua's own functions read in the system's ANSI code page,
+-- so they can't find it if the username isn't plain ASCII.
 local function save_path(name)
     return love.filesystem.getSaveDirectory() .. '/' .. name
 end
 
--- LuaJIT's FFI with the Windows functions the mod calls declared, or nil outside
--- LuaJIT (the tests). Another mod declaring these too is fine: LuaJIT lets a
--- function be declared again, unlike a struct.
-local function windows()
+-- 'Windows' (also under Proton), 'OSX', or 'Linux'. The newer Lua in the tests has
+-- no FFI, so it's taken to be Windows, as the game its tests mock is.
+local function platform()
     local ok, ffi = pcall(require, 'ffi')
+    return ok and ffi.os or 'Windows'
+end
+
+-- LuaJIT's FFI with the functions this platform needs, or nil outside LuaJIT (the
+-- tests). Another mod declaring these too is fine: LuaJIT lets a function be
+-- declared again, unlike a struct.
+local function ffi()
+    local ok, result = pcall(require, 'ffi')
     if not ok then return nil end
     if not Calculatro.declared then
-        ffi.cdef [[
-            unsigned long GetCurrentProcessId(void);
-            unsigned long GetLastError(void);
-            int MoveFileExW(const uint16_t *from, const uint16_t *to, unsigned long flags);
-            int MultiByteToWideChar(unsigned int page, unsigned long flags, const char *s, int n,
-                                    uint16_t *out, int size);
-            void *ShellExecuteW(void *hwnd, const uint16_t *op, const uint16_t *file,
-                                const uint16_t *params, const uint16_t *dir, int show);
-        ]]
+        if result.os == 'Windows' then
+            result.cdef [[
+                unsigned long GetCurrentProcessId(void);
+                unsigned long GetLastError(void);
+                int MoveFileExW(const uint16_t *from, const uint16_t *to, unsigned long flags);
+                int MultiByteToWideChar(unsigned int page, unsigned long flags, const char *s, int n,
+                                        uint16_t *out, int size);
+                void *ShellExecuteW(void *hwnd, const uint16_t *op, const uint16_t *file,
+                                    const uint16_t *params, const uint16_t *dir, int show);
+            ]]
+        else
+            result.cdef [[
+                int rename(const char *from, const char *to);
+                int getpid(void);
+                int posix_spawn(int *pid, const char *path, const void *actions, const void *attr,
+                                char *const argv[], char *const envp[]);
+                int posix_spawn_file_actions_init(void *actions);
+                int posix_spawn_file_actions_addopen(void *actions, int fd, const char *path, int flags, int mode);
+                int posix_spawnattr_init(void *attr);
+                int posix_spawnattr_setpgroup(void *attr, int pgroup);
+                int posix_spawnattr_setflags(void *attr, short flags);
+            ]]
+        end
         Calculatro.declared = true
     end
-    return ffi
+    return result
+end
+
+-- Only Windows needs the wide functions: macOS paths are UTF-8 already.
+local function wide(f, s)
+    local n = f.C.MultiByteToWideChar(65001, 0, s, -1, nil, 0)
+    local out = f.new('uint16_t[?]', n)
+    f.C.MultiByteToWideChar(65001, 0, s, -1, out, n)
+    return out
 end
 
 local function wide(ffi, s)
@@ -52,13 +81,18 @@ end
 -- never finds the file missing. It fails while the app has the file open; the
 -- next snapshot tries again.
 function Calculatro.replace_file(from, to)
-    local ffi = windows()
-    if not ffi then return false, 'no FFI' end
-    local MOVEFILE_REPLACE_EXISTING = 1
-    if ffi.C.MoveFileExW(wide(ffi, save_path(from)), wide(ffi, save_path(to)), MOVEFILE_REPLACE_EXISTING) ~= 0 then
-        return true
+    local f = ffi()
+    if not f then return false, 'no FFI' end
+    if f.os == 'Windows' then
+        local MOVEFILE_REPLACE_EXISTING = 1
+        if f.C.MoveFileExW(wide(f, save_path(from)), wide(f, save_path(to)), MOVEFILE_REPLACE_EXISTING) ~= 0 then
+            return true
+        end
+        return false, string.format('MoveFileExW error %d', tonumber(f.C.GetLastError()))
     end
-    return false, string.format('MoveFileExW error %d', tonumber(ffi.C.GetLastError()))
+    -- libc's rename is atomic and replaces the target on macOS too.
+    if f.C.rename(save_path(from), save_path(to)) == 0 then return true end
+    return false, string.format('rename error %d', f.errno())
 end
 
 local function write_state(json)
@@ -221,4 +255,4 @@ function Calculatro.check_worker()
     end
 end
 
-return { save_path = save_path, windows = windows, wide = wide }
+return { save_path = save_path, ffi = ffi, windows = ffi, wide = wide, platform = platform }

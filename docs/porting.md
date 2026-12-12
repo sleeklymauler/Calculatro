@@ -1,7 +1,8 @@
 # Porting to macOS and to Linux (Proton)
 
-A draft of what it would take for Calculatro to run on macOS, and on Linux through Steam's Proton. Nothing
-here is done yet: Calculatro is Windows only for now (see the README).
+A draft of what it would take for Calculatro to run on macOS, and on Linux through Steam's Proton. The
+macOS work below has been implemented (app, mod, CI, docs and build scripts), but the mod's FFI calls and
+the release have not been tried in game on a Mac; Proton is still untested and is not done.
 
 > **This list may not be complete.** It was drawn up by reading the code for what's Windows-specific, not
 > by trying the mod on either platform. Expect surprises the first time someone runs it there, especially

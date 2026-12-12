@@ -1,4 +1,5 @@
-"""The log kept when the game starts the app, which has no console (pythonw)."""
+"""The log kept when the game starts the app with no console (pythonw on Windows, a detached process on
+macOS)."""
 
 import io
 import os
@@ -25,7 +26,8 @@ def _home_pattern(home: str) -> re.Pattern[str] | None:
 
 class _Log(io.TextIOWrapper):
     """A text file that writes the home folder as `~`. Players paste the log into public issues, and the home
-    folder's path holds their Windows username: tracebacks show it, as a release's Python lives under it."""
+    folder's path holds their username (or the whole Users tree on macOS): tracebacks show it, as a release's
+    Python lives under it."""
 
     def __init__(self, file: io.BufferedWriter, home: re.Pattern[str] | None, **options):
         super().__init__(file, **options)

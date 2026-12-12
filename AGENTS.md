@@ -6,8 +6,9 @@ short, and put what only matters to part of the code in `docs/`.
 
 ## Commands
 
-Windows-only project (paths rely on `%APPDATA%`). Managed with [uv](https://docs.astral.sh/uv/): `uv run`
-syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bash.
+Windows and macOS (Proton uses the Windows build). Each uses its own save directory; `calculatro/paths.py`'s
+`save_dir()` picks it. Managed with [uv](https://docs.astral.sh/uv/): `uv run` syncs `.venv` to `uv.lock`
+first. These commands work in PowerShell and Bash on both platforms.
 
 - Setup: `uv sync` (the app, editable, and the `dev` dependency group). After changing dependencies in
   `pyproject.toml`, run `uv lock` and commit `uv.lock`; CI installs with `--locked`.
@@ -29,21 +30,23 @@ syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bas
   `tests/perf/baseline.json`, from `benchmark.py --save`). Run them before and after changing the
   engine or the search. A plain `pytest` checks the exact results of all but the slowest scenarios,
   without timings. See `docs/performance/README.md`.
-- Install the mod into the game: `powershell -ExecutionPolicy Bypass -File scripts\install_mod.ps1`. Re-run after any change to the Lua.
+- Install the mod into the game: `powershell -ExecutionPolicy Bypass -File scripts\install_mod.ps1` (Windows),
+  or `./scripts/install_mod_macos.sh [--python /path/to/venv/bin/python]` (macOS). Re-run after any change to the Lua.
 - Run by hand: `uv run calculatro watch` (normally the mod starts the app with the game).
 - Debug a state: `uv run calculatro odds [FILE] [--search ROW]` prints a state file's odds as
   text (the game's by default, or a bug report's `state.json`).
-- Build a release: `powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1`.
+- Build a release: `powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1` (Windows), or
+  `./scripts/build_release_macos.sh --arch arm64|x86_64 --python <unpacked python-build-standalone install>`
+  (macOS; one zip per architecture).
 
 No runtime dependencies; `pytest`, `pytest-xdist`, `lupa`, `ruff` and `ty` are dev-only.
 
 **On Linux** (as in many cloud agents' sandboxes) the same `uv run` commands work, but the app
-can't run. Every test file collects, `ruff` and `ty` work, but about 110 tests of Windows behaviour fail:
-all of `test_process` (it calls `kernel32`), the LuaJIT cases of the mod's file access in
-`test_state` and `test_overlay` (`[luajit]`, and those using the `luajit` or `threaded` fixture) (Windows' wide functions through the FFI), and `test_log`'s Windows
-paths and game start. Everything else passes, including the app's main loop (`test_watch`) and the
-mod's `[lua]` cases. Only a failure outside those is yours. Changes to the mod's file access, starting
-the app or the process helpers can't be tested there, so say so when reporting back.
+can't run. Every test file collects, `ruff` and `ty` work, and tests of Windows behaviour are skipped by
+platform (`@pytest.mark.windows`, in `tests/conftest.py`); the POSIX process helpers and the mod's
+`rename`/`posix_spawn` paths do run there. A few assertions still need a big machine (over 8 GB of RAM,
+16 cores), so check the failure before blaming a change. Changes to the mod's file access, starting
+the app or the process helpers can't be tried in game there, so say so when reporting back.
 
 ## Architecture
 
@@ -90,8 +93,9 @@ Two halves connected by two JSON files in `%AppData%\Balatro\calculatro_data` (w
   exact is always marked as such (`report.Approx`: an asterisk, on the panel and in `calculatro odds`).
 - **Lua 5.1.** The game runs LuaJIT, so no Lua 5.2+ features. The mod may not assign globals, and may
   read only LuaJIT's and the game's. Register every new Lua file in `lovely.toml`.
-- **File access in the mod.** Use `love.filesystem` or Windows' wide functions through the FFI, never
-  `io.open`/`os.rename`/`os.remove`, which fail on a non-ASCII Windows username.
+- **File access in the mod.** Use `love.filesystem`, Windows' wide functions through the FFI (Windows), or
+  libc's `rename` through the FFI (macOS), never `io.open`/`os.rename`/`os.remove`, which fail on a
+  non-ASCII Windows username.
 - **Don't change Balatro's code.** Work around game bugs from the mod's side. Ask before adding a Lovely
   patch into a game file or overriding a game function globally.
 - **Any screen.** Place UI relative to game objects in the game's units (a 20×11.5-unit room), never in
