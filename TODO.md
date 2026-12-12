@@ -84,6 +84,12 @@ Repo settings and public-facing files, checked with `gh api` on 2026-12-11.
     `pyproject.toml`, `lovely.toml`, `Calculatro.json` and `calculatro/__init__.py` (`test_versions_match`
     checks they agree; the build checks the tag), and dry-run the workflow first: push a throwaway tag to a
     fork, or use C7.
+  - Dry run done (2026-12-11): a throwaway `v0.1.0` tag on `204ae93` ran the workflow (8 min, every step
+    passed) and made a draft with `Calculatro-0.1.0-windows.zip` (12.3 MB): the mod, the bundled Python, the
+    app with `engine/`, `dump_lua = false`, no `__pycache__` or `launch.txt`, and the downloaded copy's
+    `python.exe -m calculatro --version` printed `calculatro 0.1.0`. The draft and the tag were then deleted.
+    The generated notes list every pull request, Dependabot's included, and a "New Contributors" line for the
+    maintainer, so write 1.0.0's by hand (I13). Left for release day: the bump to `1.0.0`, then the real tag.
 - [ ] **G3** **[med] (seen)** This file is tracked in a public repo
   - Move what's still open (I2 to I9, I11 to I14, anything else not done) into GitHub issues, labelled
     `enhancement` or `good first issue`, and delete `TODO.md`.
