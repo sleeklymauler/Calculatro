@@ -1,0 +1,57 @@
+# Once a week, checks whether python.org has a newer bugfix release of the Python the release
+# zip bundles ($PythonVersion in scripts/build_release.ps1), since Dependabot can't see it there.
+# If so, opens an issue with the new version and its SHA-256, or updates the one already open.
+# It fails if the SHA-256 pinned for the bundled version isn't python.org's.
+name: Bundled Python
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"  # Mondays, 09:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: check
+        run: python3 -I scripts/check_python_release.py
+      - if: steps.check.outputs.outdated == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CURRENT: ${{ steps.check.outputs.current }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          SHA256: ${{ steps.check.outputs.sha256 }}
+        run: |
+          title="Bundle Python $LATEST"
+          body=$(cat <<EOF
+          Python $LATEST is out, and the release zip still bundles $CURRENT. Python's bugfix releases include its
+          security fixes, so the next release should bundle it. In \`scripts/build_release.ps1\`:
+
+          \`\`\`powershell
+          \$PythonVersion = "$LATEST"
+          \$PythonSha256 = "$SHA256"
+          \`\`\`
+
+          The SHA-256 is python.org's, from its release API. Then build the release and try it in game.
+
+          [Changelog](https://docs.python.org/release/$LATEST/whatsnew/changelog.html)
+
+          Opened by the [Bundled Python workflow](https://github.com/$GH_REPO/actions/workflows/python-release.yml),
+          which updates this issue for a newer release while it's open.
+          EOF
+          )
+          open=$(gh issue list --state open --search 'in:title "Bundle Python"' --json number,title \
+            --jq '[.[] | select(.title | startswith("Bundle Python "))][0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --title "$title" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
