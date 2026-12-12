@@ -92,13 +92,18 @@ Repo settings and public-facing files, checked with `gh api` on 2026-12-11.
     from `%AppData%`. Turn on private reporting and add a short `SECURITY.md` saying how to report.
   - Done (2026-12-11): `SECURITY.md` (latest release only, report through a private advisory, what counts) and
     private vulnerability reporting turned on.
-- [ ] **G5** **[low] (seen)** Release tags and releases can be changed
+- [x] **G5** **[low] (seen)** Release tags and releases can be changed
   - Add a tag ruleset for `refs/tags/v*` and turn on immutable releases, so a published release can't be
     re-tagged or edited.
-- [ ] **G6** **[low] (seen)** The repo page and issue templates
+  - Done (2026-12-11): immutable releases were already on, so a published release's tag and zip can't change.
+    The tag ruleset was skipped on purpose: it would only cover a tag before its release is published (the
+    workflow makes a draft), which is when a bad tag needs deleting and pushing again.
+- [x] **G6** **[low] (seen)** The repo page and issue templates
   - No topics or homepage: add `balatro`, `balatro-mod`, `lovely`, `probability`, and a social preview image.
   - `blank_issues_enabled: true` in `.github/ISSUE_TEMPLATE/config.yml`: set it to `false`, so every report
     goes through the bug template and arrives with the state and odds files.
+  - Done (2026-12-11): the four topics added, and blank issues turned off (#10). The social preview image was
+    already set. The homepage is left empty, since there's no site apart from the repo (revisit with I12).
 
 ## Bugs and correctness
 
