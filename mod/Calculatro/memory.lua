@@ -13,9 +13,9 @@ local UNKNOWN = { 1, 2 }  -- without the computer's memory: up to the default
 local installed  -- the computer's memory in bytes once read, false if it can't be
 
 -- The computer's memory in bytes, as installed (16 GB for 16 GB, where Windows
--- reports a little less as usable), or what Windows can use if it won't say
--- that, as the app reads it (process.installed_memory); nil if neither, or
--- outside LuaJIT. Read once: it doesn't change while the game runs.
+-- reports a little less as usable), or what the OS can use if it won't say that,
+-- as the app reads it (process.installed_memory); nil if neither, or outside
+-- LuaJIT. Read once: it doesn't change while the game runs.
 function Calculatro.installed_memory()
     if installed == nil then
         installed = false
@@ -23,19 +23,38 @@ function Calculatro.installed_memory()
             local ffi = require('ffi')
             -- Functions only, through void and integer pointers: LuaJIT lets
             -- another mod declare a function again, unlike a struct.
-            ffi.cdef [[
-                int GetPhysicallyInstalledSystemMemory(uint64_t *kb);
-                int GlobalMemoryStatusEx(void *status);
-            ]]
-            local kb = ffi.new('uint64_t[1]')
-            if ffi.C.GetPhysicallyInstalledSystemMemory(kb) ~= 0 and kb[0] > 0 then
-                return tonumber(kb[0]) * 1024
+            if ffi.os == 'Windows' then
+                ffi.cdef [[
+                    int GetPhysicallyInstalledSystemMemory(uint64_t *kb);
+                    int GlobalMemoryStatusEx(void *status);
+                ]]
+                local kb = ffi.new('uint64_t[1]')
+                if ffi.C.GetPhysicallyInstalledSystemMemory(kb) ~= 0 and kb[0] > 0 then
+                    return tonumber(kb[0]) * 1024
+                end
+                -- MEMORYSTATUSEX: two 32-bit fields (its length, then the load), then
+                -- seven 64-bit ones, the first the usable memory.
+                local status = ffi.new('uint64_t[8]')
+                status[0] = 64
+                if ffi.C.GlobalMemoryStatusEx(status) ~= 0 and status[1] > 0 then return tonumber(status[1]) end
+                return
             end
-            -- MEMORYSTATUSEX: two 32-bit fields (its length, then the load), then
-            -- seven 64-bit ones, the first the usable memory.
-            local status = ffi.new('uint64_t[8]')
-            status[0] = 64
-            if ffi.C.GlobalMemoryStatusEx(status) ~= 0 and status[1] > 0 then return tonumber(status[1]) end
+            ffi.cdef [[
+                int sysctlbyname(const char *name, void *old, size_t *size, void *new, size_t newsize);
+                long sysconf(int name);
+            ]]
+            -- hw.memsize is what the app reads on macOS; sysconf's page count is
+            -- the fallback there and on Linux (where sysctlbyname doesn't exist).
+            local got, value = pcall(function()
+                local bytes, size = ffi.new('uint64_t[1]'), ffi.new('size_t[1]', 8)
+                if ffi.C.sysctlbyname('hw.memsize', bytes, size, nil, 0) == 0 and bytes[0] > 0 then
+                    return tonumber(bytes[0])
+                end
+            end)
+            if got and value then return value end
+            local linux = ffi.os == 'Linux'
+            local pages, page = ffi.C.sysconf(linux and 85 or 200), ffi.C.sysconf(linux and 30 or 24)
+            if pages > 0 and page > 0 then return tonumber(pages) * tonumber(page) end
         end)
         if ok and bytes then installed = bytes end
     end

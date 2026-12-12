@@ -15,9 +15,23 @@ body:
       label: Game situation
       description: >
         For wrong odds: your hand, what you had selected, your jokers and the blind. Attaching
-        `%AppData%\Balatro\calculatro_data\state.json`, taken while the odds are on screen, lets us reproduce it exactly.
-        It contains only what you can see in game. If the panel looks wrong rather than the odds, attach
-        `%AppData%\Balatro\calculatro_data\odds.json` too, taken at the same time: it's what the app sent the panel.
+        `%AppData%\Balatro\calculatro_data\state.json` (Windows) or `~/Library/Application Support/Balatro/calculatro_data/state.json`
+        (macOS), taken while the odds are on screen, lets us reproduce it exactly.
+        It contains only what you can see in game. If the panel looks wrong rather than the odds, attach the
+        `odds.json` beside it too, taken at the same time: it's what the app sent the panel.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Windows, macOS (and CPU type), or Linux through Proton (with the Proton version).
+      options:
+        - Windows
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux (Proton)
+        - Other
+    validations:
+      required: true
   - type: input
     id: calculatro-version
     attributes:

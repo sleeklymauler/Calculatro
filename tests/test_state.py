@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from calculatro import paths
 from calculatro.cards import parse_query
 from calculatro.hands import get_target
 from calculatro.paths import (
@@ -645,6 +646,7 @@ def install(save_dir, folder: str = "Calculatro"):
     return mod_dir
 
 
+@pytest.mark.windows
 @pytest.mark.parametrize("folder", ["Calculatro", "Calculatro-0.1.0 - Copy"])
 def test_launch_command(lua, tmp_path, folder):
     _, mod = lua
@@ -660,6 +662,20 @@ def test_launch_command(lua, tmp_path, folder):
     (mod_dir / "launch.txt").write_text(r"C:\venv\Scripts\pythonw.exe" "\r\n", encoding="utf-8")
     assert tuple(mod.launch_command(1234)) == (
         r"C:\venv\Scripts\pythonw.exe", "-m calculatro watch --game-pid 1234")
+
+
+@pytest.mark.posix
+def test_launch_command_finds_the_bundled_posix_python(luajit, tmp_path):
+    """On macOS (and native Linux) the release's Python is python/bin/python3, and paths keep their slashes."""
+    _, mod = luajit
+    mod_dir = install(tmp_path)
+    (mod_dir / "python" / "bin").mkdir(parents=True)
+    (mod_dir / "python" / "bin" / "python3").write_bytes(b"")
+    assert tuple(mod.launch_command(1234)) == (
+        str(mod_dir / "python" / "bin" / "python3"), "-m calculatro watch --game-pid 1234")
+    (mod_dir / "launch.txt").write_text("/Users/Some One/venv/bin/python\n", encoding="utf-8")
+    assert tuple(mod.launch_command(1234)) == (
+        "/Users/Some One/venv/bin/python", "-m calculatro watch --game-pid 1234")
 
 
 def test_mod_folder_is_the_one_holding_the_mods_lovely_toml(lua, tmp_path):
@@ -796,11 +812,21 @@ def test_paths_match_the_mod(lua):
     assert dict(mod.data_files) == {"state": STATE_FILE, "odds": ODDS_FILE, "log": LOG_FILE, "settings": SETTINGS_FILE}
 
 
+@pytest.mark.windows
 def test_app_looks_in_the_games_save_directory(monkeypatch, tmp_path):
     monkeypatch.setenv("APPDATA", str(tmp_path))
     state = default_state_path()
     assert state == data_dir(tmp_path / "Balatro") / STATE_FILE
     assert odds_path(state) == data_dir(tmp_path / "Balatro") / ODDS_FILE
+
+
+@pytest.mark.macos
+def test_app_looks_in_the_games_macos_save_directory(monkeypatch, tmp_path):
+    monkeypatch.setattr(paths.sys, "platform", "darwin")
+    monkeypatch.setattr(paths.Path, "home", lambda: tmp_path)
+    state = default_state_path()
+    assert state == data_dir(tmp_path / "Library" / "Application Support" / "Balatro") / STATE_FILE
+    assert odds_path(state) == data_dir(tmp_path / "Library" / "Application Support" / "Balatro") / ODDS_FILE
 
 
 def test_snapshot_that_cannot_be_written_is_tried_again(lua, tmp_path):

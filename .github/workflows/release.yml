@@ -31,4 +31,50 @@ jobs:
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" (Get-ChildItem dist\Calculatro-*-windows.zip).FullName --draft --generate-notes --title "Calculatro ${{ github.ref_name }}"
+        run: gh release create "${{ github.ref_name }}" (Get-ChildItem dist\Calculatro-*-windows.zip).FullName --draft --generate-notes --title "Calculatro ${{ github.ref_name }}" --verify-tag
+
+  release-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            url_var: PYTHON_MACOS_ARM64_URL
+            sha_var: PYTHON_MACOS_ARM64_SHA256
+          - arch: x86_64
+            url_var: PYTHON_MACOS_X86_64_URL
+            sha_var: PYTHON_MACOS_X86_64_SHA256
+    runs-on: macos-latest
+    env:
+      PYTHON_URL: ${{ vars[matrix.url_var] }}
+      PYTHON_SHA: ${{ vars[matrix.sha_var] }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the bundled Python is pinned
+        run: |
+          test -n "$PYTHON_URL" && test -n "$PYTHON_SHA" || {
+            echo "Set the $PYTHON_URL_VAR and $PYTHON_SHA_VAR repository variables to a python-build-standalone install_only archive and its SHA-256" >&2
+            exit 1
+          }
+        env:
+          PYTHON_URL_VAR: ${{ matrix.url_var }}
+          PYTHON_SHA_VAR: ${{ matrix.sha_var }}
+      - name: Download and verify the bundled Python
+        run: |
+          curl -fsSL "$PYTHON_URL" -o "$RUNNER_TEMP/python.tar.gz"
+          echo "$PYTHON_SHA  $RUNNER_TEMP/python.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/python-$arch"
+          tar -xzf "$RUNNER_TEMP/python.tar.gz" -C "$RUNNER_TEMP/python-$arch" --strip-components 1
+        env:
+          arch: ${{ matrix.arch }}
+      - name: Build
+        run: chmod +x scripts/build_release_macos.sh && ./scripts/build_release_macos.sh --arch "${{ matrix.arch }}" --python "$RUNNER_TEMP/python-${{ matrix.arch }}" --tag "${{ github.ref_name }}"
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in 1 2 3 4 5; do
+            gh release upload "${{ github.ref_name }}" dist/Calculatro-*-macos-${{ matrix.arch }}.zip --clobber && exit 0
+            sleep 10
+          done
+          exit 1

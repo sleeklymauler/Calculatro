@@ -36,25 +36,36 @@ end
 local function setup()
     require('love.filesystem')
     local ffi = require('ffi')
-    ffi.cdef [=[
-        unsigned long GetLastError(void);
-        int MoveFileExW(const uint16_t *from, const uint16_t *to, unsigned long flags);
-        int MultiByteToWideChar(unsigned int page, unsigned long flags, const char *s, int n,
-                                uint16_t *out, int size);
-    ]=]
-    local function wide(s)
-        local n = ffi.C.MultiByteToWideChar(65001, 0, s, -1, nil, 0)
-        local out = ffi.new('uint16_t[?]', n)
-        ffi.C.MultiByteToWideChar(65001, 0, s, -1, out, n)
-        return out
-    end
     local dir = love.filesystem.getSaveDirectory() .. '/'
     local tmp = STATE_FILE .. '.tmp'
+    if ffi.os == 'Windows' then
+        ffi.cdef [=[
+            unsigned long GetLastError(void);
+            int MoveFileExW(const uint16_t *from, const uint16_t *to, unsigned long flags);
+            int MultiByteToWideChar(unsigned int page, unsigned long flags, const char *s, int n,
+                                    uint16_t *out, int size);
+        ]=]
+        local function wide(s)
+            local n = ffi.C.MultiByteToWideChar(65001, 0, s, -1, nil, 0)
+            local out = ffi.new('uint16_t[?]', n)
+            ffi.C.MultiByteToWideChar(65001, 0, s, -1, out, n)
+            return out
+        end
+        return function(json)
+            local ok, err = write_file(tmp, json)
+            if not ok then return false, tostring(err) end
+            if ffi.C.MoveFileExW(wide(dir .. tmp), wide(dir .. STATE_FILE), 1) ~= 0 then return true end
+            return false, string.format('MoveFileExW error %d', tonumber(ffi.C.GetLastError()))
+        end
+    end
+    ffi.cdef [=[
+        int rename(const char *from, const char *to);
+    ]=]
     return function(json)
         local ok, err = write_file(tmp, json)
         if not ok then return false, tostring(err) end
-        if ffi.C.MoveFileExW(wide(dir .. tmp), wide(dir .. STATE_FILE), 1) ~= 0 then return true end
-        return false, string.format('MoveFileExW error %d', tonumber(ffi.C.GetLastError()))
+        if ffi.C.rename(dir .. tmp, dir .. STATE_FILE) == 0 then return true end
+        return false, string.format('rename error %d', ffi.errno())
     end
 end
 

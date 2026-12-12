@@ -90,9 +90,12 @@ app learns the two it needs, "Memory limit" and "Cores used", from the snapshot 
 ### File access
 
 All the mod's file access goes through `love.filesystem` with names relative to the save directory,
-or Windows' wide functions through the FFI, never `io.open`/`os.rename`/`os.remove`: the save
-directory's path is UTF-8, which those read in the ANSI code page, so they fail if the Windows
-username isn't plain ASCII (`test_mod_never_uses_a_function_taking_an_ansi_path`).
+or the platform's FFI: Windows' wide functions there, libc's `rename` on macOS (chosen by `jit.os`).
+It never uses `io.open`/`os.rename`/`os.remove`: on Windows the save directory's path is UTF-8, which
+those read in the ANSI code page, so they fail if the Windows username isn't plain ASCII
+(`test_mod_never_uses_a_function_taking_an_ansi_path`). The JSON files sit in
+`%AppData%\Balatro\calculatro_data` on Windows and `~/Library/Application Support/Balatro/calculatro_data`
+on macOS; `paths.save_dir()` picks the folder for the app.
 
 ## The app
 
@@ -271,11 +274,13 @@ odds file. With 1, there are no workers and the app is as described above (`pool
 - **Failing safe.** A worker that dies fails its task (`pool.WorkerDied`, answered as a failed job is)
   and is replaced. After 3 deaths in a session, or if a worker can't be started, the app logs it once
   and runs everything itself until the game is restarted. Workers the app ends itself don't count.
-- **Ending with the app.** A worker exits when its pipe to the app closes, whatever it's doing. The
-  workers are also in a Windows job object that ends them when the app's handle to it closes
-  (`process.kill_on_close_job`). Either is enough alone (`test_workers_end_when_the_app_is_killed`).
+- **Ending with the app.** A worker exits when its pipe to the app closes, whatever it's doing. On
+  Windows the workers are also in a job object that ends them when the app's handle to it closes
+  (`process.kill_on_close_job`); macOS has no job objects, so the pipe is the only way there
+  (`test_workers_end_when_the_app_is_killed`, a Windows test).
 - **Priority.** With `--game-pid` the app puts itself below normal priority (`process.set_low_priority`),
-  and its workers inherit that, so the game gets the CPU first.
+  and its workers inherit that, so the game gets the CPU first: a below-normal priority class on
+  Windows, niceness +10 on macOS.
 - **`__main__` does nothing on import.** A spawned worker imports the app's main module again. It must
   never claim the mutex or open the log there.
 
@@ -286,7 +291,9 @@ Lovely injector DLL next to `Balatro.exe`). It also writes the venv's `pythonw.e
 installed mod's `launch.txt` (skip with `-NoAutoStart`).
 
 - **Starting.** On its first frame the mod starts `pythonw -m calculatro watch --game-pid <pid>`
-  through LuaJIT's FFI (`ShellExecuteW`; `os.execute` would flash a console). Lovely loads a mod from
+  through LuaJIT's FFI (`ShellExecuteW` on Windows; `os.execute` would flash a console). On macOS it
+  starts `bin/python3` from the bundled Python with `posix_spawn`, its output on `/dev/null` and in its
+  own process group, so the game's Terminal doesn't hold it. Lovely loads a mod from
   a folder of any name without saying which, so `Calculatro.mod_folder` looks in `Mods` for the folder
   whose `lovely.toml` registers `calculatro.core`, skipping any with a `.lovelyignore`. With several
   copies it prefers `Calculatro` and logs a warning. A custom `--mod-dir` isn't supported, since
@@ -295,8 +302,8 @@ installed mod's `launch.txt` (skip with `-NoAutoStart`).
   counted afresh once it answers (`Calculatro.check_app`). A start Windows refuses isn't retried.
 - **Stopping.** With `--game-pid` the app exits when the game does (`process.exited`).
 - **One instance per state file.** With `--game-pid` the app exits at once if another instance is
-  watching the same state file: a `Local\Calculatro-<hash of the path>` mutex
-  (`process.instance_name`, `process.claim_instance`). Every `watch` claims its own, so a `--file`
+  watching the same state file: a `Local\Calculatro-<hash of the path>` mutex on Windows, an `flock` on
+  a lock file of that name in the temp folder on macOS (`process.instance_name`, `process.claim_instance`). Every `watch` claims its own, so a `--file`
   elsewhere doesn't get in the game's way. One started by hand beside another on the same file says so
   and exits, leaving the odds file to the first, since two writers would clash over it.
 - **App log.** With `--game-pid` errors go to `%AppData%\Balatro\calculatro_data\calculatro.log` (`log.open_log`). It's

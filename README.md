@@ -23,7 +23,7 @@
 ## Installation (Users)
 
 You need:
-- Windows (other platforms aren't supported, for now).
+- Windows or macOS (Proton uses the Windows build; native Linux isn't supported yet).
 - [Balatro](https://www.playbalatro.com/) 1.0.1o-FULL.
 - The [Lovely injector](https://github.com/ethangreen-dev/lovely-injector/releases), which loads mods into Balatro.
 
@@ -41,6 +41,23 @@ You don't need to install Python: the release comes with its own.
    folder named after the zip by default, which puts the mod one folder too deep for Lovely to find it.
 4. **Launch Balatro.** Calculatro starts in the background with the game and closes with it. Start a blind and
    its panel appears above the deck.
+
+### macOS
+
+1. **Install Lovely.** Download the build for your CPU (`lovely-aarch64-apple-darwin.tar.gz` on Apple Silicon,
+   `lovely-x86_64-apple-darwin.tar.gz` on Intel) from Lovely's releases, and put `liblovely.dylib` and
+   `run_lovely_macos.sh` in the game's folder (Steam → Manage → Browse local files). Start the game with
+   `./run_lovely_macos.sh` from Terminal; Lovely's README says Steam can't start it with Lovely on macOS.
+2. **Download Calculatro.** From the latest release, download `Calculatro-<version>-macos-arm64.zip` on Apple
+   Silicon or `Calculatro-<version>-macos-x86_64.zip` on Intel (not "Source code").
+3. **Extract it into `~/Library/Application Support/Balatro/Mods`** (create `Mods` if it isn't there), so you
+   end up with `Mods/Calculatro/lovely.toml`.
+4. **Remove Gatekeeper's quarantine** if macOS refuses to start the bundled Python:
+   `xattr -dr com.apple.quarantine ~/Library/Application\ Support/Balatro/Mods/Calculatro`. Until the release is
+   signed and notarized, this is needed after each download.
+5. **Launch Balatro with `run_lovely_macos.sh`.** Closing its Terminal window closes the game and the app.
+
+Calculatro keeps its settings and log in `~/Library/Application Support/Balatro/calculatro_data` on macOS.
 
 **Updating:** close Balatro, delete the `Mods\Calculatro` folder, and extract the new release as above.
 
@@ -153,7 +170,7 @@ across runs.
 
 ## Known limitations
 
-- **Windows only**, for now.
+- **Windows and macOS only.** Native Linux (and Linux without Proton) isn't supported yet.
 - **Best discard looks one discard ahead.** It finds the discard with the best odds on the next draw, and doesn't
   plan for the discards and hands you have after that.
 - **Other mods are untested.** Calculatro knows the base game's rules (Balatro 1.0.1o), so mods that add ranks,

@@ -17,8 +17,13 @@ import traceback
 from collections import OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import replace
-from multiprocessing.connection import Connection, PipeConnection
+from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
+
+if sys.platform == "win32":
+    from multiprocessing.connection import PipeConnection
+else:  # PipeConnection only exists on Windows; a POSIX pipe is a Connection too
+    PipeConnection = Connection
 from typing import Any, cast, override
 
 from . import process, tasks
@@ -222,8 +227,9 @@ class ProcessRunner(Runner):
 
     A task whose worker ends unexpectedly fails (WorkerDied), and the worker is replaced. After DEATHS_MOST of
     those, or if a worker can't be started, the app runs every task itself for the rest of the session.
-    Workers end with the app, however it ends: each exits once its pipe to the app is closed, and Windows
-    ends those in the app's job object (`process.kill_on_close_job`).
+    Workers end with the app, however it ends: each exits once its pipe to the app is closed, and on Windows
+    those in the app's job object are ended too (`process.kill_on_close_job`). macOS has no job objects, so
+    the pipe is the only way there.
 
     `log` is given what's worth logging, a line or more of text, and what the workers print to stderr.
     `job` and `orphan_exit` turn off each of the two ways workers end with the app, for the tests of the other.
@@ -351,7 +357,7 @@ class ProcessRunner(Runner):
             self._fall_back(f"A worker process couldn't be started ({type(error).__name__}: {error}).")
             return
         worker = _Worker(started, ours)
-        if self._use_job:
+        if self._use_job and process.WINDOWS:
             if self._job is None:
                 self._job = process.kill_on_close_job()
             if self._job is None or not process.add_to_job(self._job, worker.handle):

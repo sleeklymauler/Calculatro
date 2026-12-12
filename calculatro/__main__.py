@@ -473,7 +473,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="calculatro")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    default_file = f"%%APPDATA%%/Balatro/{paths.DATA_DIR}/{paths.STATE_FILE}"
+    default_file = str(paths.default_state_path())
     watch = sub.add_parser("watch", help="write the odds for the in-game panel whenever the game state changes")
     watch.add_argument("--file", type=Path, help=f"state file (default: {default_file})")
     watch.add_argument("--game-pid", type=int,
