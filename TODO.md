@@ -66,7 +66,7 @@ this file, so move whatever is still open here into issues first. I11 to I14 are
 
 Repo settings and public-facing files, checked with `gh api` on 2026-12-11.
 
-- [ ] **G1** **[high] (seen)** The `main` ruleset ("Merge Tests") is bypassed on every merge
+- [x] **G1** **[high] (seen)** The `main` ruleset ("Merge Tests") is bypassed on every merge
   - It requires one approving review from a code owner, and `CODEOWNERS` names only the maintainer, who can't
     approve their own pull requests. So every merge goes through the "always" bypass, which also skips the
     required `lint` and `test` checks and allows direct pushes to `main`.
@@ -74,6 +74,11 @@ Repo settings and public-facing files, checked with `gh api` on 2026-12-11.
     required checks, and remove the bypass or change it to "pull request" mode.
   - Allow one merge method (squash, say; merge, squash and rebase are all on), and turn on "Automatically
     delete head branches".
+  - Done (2026-12-11): 0 approvals, no code owner review (it would still have needed the maintainer's own
+    approval), `lint` and `test` still required. The maintainer's bypass is in "pull request" mode, so every
+    change goes through a pull request, the maintainer's too, and only the maintainer can merge one before its
+    checks pass. Squash is the only merge method, in the repo's settings and in the ruleset. Head branches
+    are deleted after a merge.
 - [ ] **G2** **[high] (seen)** The release workflow has never run
   - No tags or releases yet, so `release.yml` first runs on release day. Bump `0.1.0` to `1.0.0` in
     `pyproject.toml`, `lovely.toml`, `Calculatro.json` and `calculatro/__init__.py` (`test_versions_match`
@@ -82,9 +87,11 @@ Repo settings and public-facing files, checked with `gh api` on 2026-12-11.
 - [ ] **G3** **[med] (seen)** This file is tracked in a public repo
   - Move what's still open (I2 to I9, I11 to I14, anything else not done) into GitHub issues, labelled
     `enhancement` or `good first issue`, and delete `TODO.md`.
-- [ ] **G4** **[med] (seen)** No security policy
+- [x] **G4** **[med] (seen)** No security policy
   - No `SECURITY.md`, and private vulnerability reporting is off. The mod starts a local process and reads files
     from `%AppData%`. Turn on private reporting and add a short `SECURITY.md` saying how to report.
+  - Done (2026-12-11): `SECURITY.md` (latest release only, report through a private advisory, what counts) and
+    private vulnerability reporting turned on.
 - [ ] **G5** **[low] (seen)** Release tags and releases can be changed
   - Add a tag ruleset for `refs/tags/v*` and turn on immutable releases, so a published release can't be
     re-tagged or edited.
@@ -503,6 +510,12 @@ Repo settings and public-facing files, checked with `gh api` on 2026-12-11.
 - [ ] **C10** **[low] (seen)** The fuzz tests never run in CI
   - A weekly scheduled workflow running `pytest -m fuzz` with a random `--fuzz-base` (printed, so a failure
     can be reproduced) would cover new states each week without slowing pull requests.
+- [x] **C11** **[med] (seen)** Nothing says when the bundled Python has a new release
+  - Dependabot can't read `$PythonVersion` in `build_release.ps1`, and the release ships that Python to every
+    player. It was 3.14.8 with 3.14.11 out.
+  - Done (2026-12-11): `scripts/check_python_release.py` and a weekly workflow (`python-release.yml`) that
+    opens or updates a "Bundle Python <version>" issue with the lines to paste. The bump itself isn't done:
+    do it with G2, so 1.0.0 ships the newest 3.14.x.
 
 ## Docs
 

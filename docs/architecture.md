@@ -331,6 +331,12 @@ Python (`$PythonVersion`/`$PythonSha256`) with the `calculatro` package in the m
 which the mod runs when there's no `launch.txt` (`Calculatro.launch_command`). The zip's `lovely.toml`
 has `dump_lua = false`; the repository's keeps `true`, for development.
 
+Dependabot can't see the bundled Python's version in the build script, so `.github/workflows/python-release.yml`
+runs `scripts/check_python_release.py` every Monday: if python.org has a newer release of the same minor version
+(3.14.x), it opens an issue, "Bundle Python <version>", with the lines to paste, or updates the one already open.
+It also fails if the pinned SHA-256 isn't python.org's. A new minor version isn't reported. Run the script by
+hand to check before a release.
+
 The versions in `pyproject.toml`, `lovely.toml`, `Calculatro.json` and `calculatro/__init__.py` must
 match (and `-Tag`, if given). Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, build, and a draft GitHub
 release with the zip. CI doesn't run the build script otherwise, so run it by hand before pushing the tag.
