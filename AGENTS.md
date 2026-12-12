@@ -66,6 +66,7 @@ Two halves connected by two JSON files in `%AppData%\Balatro\calculatro_data` (w
 | The panel, the target editor, the best-discard button | [docs/panel.md](docs/panel.md) |
 | Odds, hand patterns, card queries, joker and boss rules, what best discard compares | [docs/probability-model.md](docs/probability-model.md) |
 | The speed of the engine or the search | [docs/performance/](docs/performance/README.md) |
+| Supporting macOS or Linux (Proton) | [docs/porting.md](docs/porting.md) (a draft, not complete) |
 | How the game behaves: jokers, blinds | [docs/jokers.md](docs/jokers.md), [docs/blinds.md](docs/blinds.md) (use these instead of the wiki, which they correct from the game's code) |
 
 ## Rules that must not break
