@@ -572,7 +572,7 @@ Not findings, and none of them new since the last review except the first two.
 - [ ] **I6** Show Keep for card queries when the hand has face-down cards (`overlay.py:155-162` drops it)
 - [ ] **I7** Search options tied to cards, not positions, so sorting the hand keeps the "i/n" cycle
 - [ ] **I8** Send the panel's visibility with the snapshot, so the app can idle while it's hidden
-- [ ] **I9** A configurable hotkey, and controller support for the panel's buttons
+- [ ] **I9** A configurable hotkey (the gamepad binding for showing the panel is in `controller.lua`)
 - [x] **I10** `calculatro odds FILE` to print one report and exit, for reproducing a bug report's state file; `--version`
   - `calculatro odds` done with A9, `--version` on 2026-12-11 (`test_version`).
 - [ ] **I11** Tell players when a new release is out

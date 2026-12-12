@@ -64,7 +64,15 @@ files in `%AppData%\Balatro` alone: they're Balatro's settings and saves.
 ## Usage
 
 The panel sits above the deck while you play a blind (not in the shop, blind select, booster packs or menus,
-nor while a played hand is scored). Press `C` to hide or show it.
+nor while a played hand is scored). Press `C`, or the controller's left trigger (L2/LT), to hide or show it.
+
+### Controller
+
+The panel uses the game's own controller support: move the D-pad or left stick between the panel, the hand and the
+game's other buttons, and press A to use the one focused. Left trigger toggles the panel, and B closes the target
+editor or settings while one of them is open (in a hand, B still deselects cards). Card-name and value popups, the
+face-down hint and the settings' descriptions show for the focused element too. The mouse and `C` hotkey keep
+working; no separate button prompts are drawn, so the game's PlayStation/Xbox/Steam glyphs stay consistent.
 
 ### Choosing what to track
 
@@ -162,8 +170,8 @@ across runs.
   seconds or more than the memory limit.
 - **On one core** (Auto on a PC with fewer than 8 cores), a best-discard search slows down the odds being worked
   out beside it, so more of them may end as approximations.
-- **Mouse only.** The panel's buttons and popups don't work with a controller, and the `C` hotkey can't be
-  changed.
+- **Controller support is new.** The panel's buttons and popups use the game's controller focus, but the binding
+  has not been checked in game with every pad; the `C` hotkey can't be changed.
 
 ## Contributing
 

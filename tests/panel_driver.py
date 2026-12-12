@@ -135,3 +135,11 @@ def click(lua, id: str, dt: float = 0.01) -> bool:
     rt.eval("G.FUNCS")[node.config.button](node)
     mod.update(dt)
     return True
+
+
+def press_controller(lua, button: str, dt: float = 0.01) -> None:
+    """Press a gamepad button, as the game's controller does with a registered node."""
+    rt, mod = lua
+    rt.execute("G.CONTROLLER:button_press(...)", button)
+    rt.execute("G.CONTROLLER:process_registry()")
+    mod.update(dt)

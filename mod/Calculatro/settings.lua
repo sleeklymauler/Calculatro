@@ -144,7 +144,7 @@ function Calculatro.settings_definition(model)
         local s = SETTINGS[i]
         local about = type(s.about) == 'function' and s.about() or s.about
         local name = { n = G.UIT.C, config = { id = 'calculatro_setting_name_' .. r.key, align = 'cl', minw = NAME_W,
-                                               maxw = NAME_W, collideable = true,
+                                               maxw = NAME_W, collideable = true, focus_args = {},
                                                calculatro_popup = { name = s.name, text = about } },
                        nodes = { label(s.name) } }
         local control

@@ -78,7 +78,29 @@ G = {
     {config = {center_key = 'j_four_fingers'}},
     {config = {center_key = 'j_smeared'}, debuff = true},
   }},
-  CONTROLLER = {},
+  -- Only the parts of G.CONTROLLER the mod (and the game's own UI) use.
+  CONTROLLER = {
+    button_registry = {}, focused = {target = nil}, HID = {},
+    add_to_registry = function(self, node, button)
+      self.button_registry[button] = self.button_registry[button] or {}
+      table.insert(self.button_registry[button], 1, {node = node})
+    end,
+    button_press = function(self, button)
+      local registered = self.button_registry[button]
+      if registered and registered[1] then registered[1].click = true end
+    end,
+    process_registry = function(self)
+      for _, registered in pairs(self.button_registry) do
+        for i = 1, #registered do
+          if registered[i].click and registered[i].node.click then
+            registered[i].node:click()
+            registered[i].click = nil
+          end
+        end
+      end
+    end,
+    snap_to = function(self, args) self.snap_cursor_to = args.node end,
+  },
   HIGHLIGHT_H = 0.5,
   -- UI, for the odds panel
   UIT = {ROOT = 'ROOT', R = 'R', C = 'C', T = 'T', B = 'B', O = 'O'},

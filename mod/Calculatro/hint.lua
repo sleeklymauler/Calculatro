@@ -288,9 +288,14 @@ end
 local function hovered_card()
     if not Calculatro.settings.face_down then return nil end  -- off in the settings
     if not (Calculatro.visible and Calculatro.in_blind() and G.STATE == G.STATES.SELECTING_HAND) then return nil end
+    -- With a gamepad the game moves focus to a card, which need not also set
+    -- states.hover.is on a D-pad, so treat the focused card as hovered too.
+    local controller = G.CONTROLLER
+    local focused = controller and controller.focused and controller.focused.target
     for _, card in ipairs(G.hand.cards) do
         local states = card.states
-        if card.facing == 'back' and states and states.hover.is and not states.drag.is then return card end
+        local hovered = states and states.hover and states.hover.is or focused == card
+        if card.facing == 'back' and hovered and not (states and states.drag and states.drag.is) then return card end
     end
     return nil
 end

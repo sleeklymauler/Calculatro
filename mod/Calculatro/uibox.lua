@@ -228,6 +228,35 @@ local function hover_popups(e)
     for _, child in ipairs(ui_children(e)) do hover_popups(child) end
 end
 
+-- The game's controller moves focus between the elements it can focus (those
+-- with a button or focus_args). A rebuild replaces those elements, so remember
+-- the id of the one focused and snap the cursor back to the new one: otherwise
+-- the next A press would fall on the hand behind the panel.
+local function find_id(node, id)
+    if not node then return nil end
+    if node.config and node.config.id == id then return node end
+    for _, child in ipairs(node.children or node.nodes or {}) do
+        local found = find_id(child, id)
+        if found then return found end
+    end
+    return nil
+end
+
+local function save_focus(box)
+    local controller = G and G.CONTROLLER
+    local target = controller and controller.focused and controller.focused.target
+    if box and target and target.UIBox == box and target.config and target.config.id then
+        return target.config.id
+    end
+    return nil
+end
+
+local function restore_focus(box, id)
+    local target = id and box and find_id(box.UIRoot or box.definition, id)
+    local controller = G and G.CONTROLLER
+    if target and controller and controller.snap_to then controller:snap_to({ node = target }) end
+end
+
 -- Removes a box built by the mod. The game unregisters each of its
 -- elements with a search of G.MOVEABLES and G.STAGE_OBJECTS, about 600
 -- elements in lists of over a thousand: 20 ms for the panel. Instead, it
@@ -262,5 +291,5 @@ return {
     ui_children = ui_children, deepen_shadows = deepen_shadows, strike_through = strike_through,
     bounce_text = bounce_text, float = float,
     steady_buttons = steady_buttons, register_once = register_once, hover_popups = hover_popups,
-    remove_box = remove_box,
+    save_focus = save_focus, restore_focus = restore_focus, remove_box = remove_box,
 }
