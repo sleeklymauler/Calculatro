@@ -18,8 +18,8 @@ $ProgressPreference = "SilentlyContinue"  # Invoke-WebRequest's progress bar slo
 # https://www.python.org/api/v2/downloads/release_file/?release=<id>), or run
 # scripts\check_python_release.py, which prints both lines for the newest release (a weekly workflow, Bundled
 # Python, opens an issue when there is one).
-$PythonVersion = "3.14.8"
-$PythonSha256 = "a93abe456ab01bd96d7a085b3cdb6566b3063f4241360d114142fbdb07f0a310"
+$PythonVersion = "3.14.11"
+$PythonSha256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $dist = Join-Path $root "dist"

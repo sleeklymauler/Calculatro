@@ -514,8 +514,8 @@ Repo settings and public-facing files, checked with `gh api` on 2026-12-11.
   - Dependabot can't read `$PythonVersion` in `build_release.ps1`, and the release ships that Python to every
     player. It was 3.14.8 with 3.14.11 out.
   - Done (2026-12-11): `scripts/check_python_release.py` and a weekly workflow (`python-release.yml`) that
-    opens or updates a "Bundle Python <version>" issue with the lines to paste. The bump itself isn't done:
-    do it with G2, so 1.0.0 ships the newest 3.14.x.
+    opens or updates a "Bundle Python <version>" issue with the lines to paste. Its first run opened #7, and
+    the release now bundles 3.14.11.
 
 ## Docs
 
