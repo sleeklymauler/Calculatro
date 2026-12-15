@@ -164,8 +164,10 @@ When ty can't see why a value has its type:
 
 ## Releases
 
-For maintainers: set the same version in `pyproject.toml` and `mod/Calculatro/lovely.toml`, commit and push, then
-tag it:
+For maintainers: set the same version in `pyproject.toml`, `mod/Calculatro/lovely.toml`,
+`mod/Calculatro/Calculatro.json` and `calculatro/__init__.py`, and merge it. To check the release build first, run the
+[Release workflow](.github/workflows/release.yml) by hand (Actions > Release > Run workflow): it lints, tests and
+builds the zip, keeping it as the run's artifact, and releases nothing. Then tag the merged commit:
 
 ```pwsh
 git tag -a v0.2.0 -m "Calculatro 0.2.0"
@@ -174,7 +176,7 @@ git push origin v0.2.0
 
 The [Release workflow](.github/workflows/release.yml) runs the tests, builds `Calculatro-0.2.0-windows.zip` with
 `scripts/build_release.ps1` (the mod with an embeddable Python and the app inside, so players don't need Python)
-and attaches it to a draft release, to check and publish on GitHub. To build the zip locally:
+and attaches it to a draft release, with the zip's SHA-256 at the top of its notes, to check and publish on GitHub. To build the zip locally:
 `powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1`, which writes it to `dist\`.
 
 By contributing, you agree that your contributions are licensed under the [GPL-3.0](LICENSE), like the rest of
