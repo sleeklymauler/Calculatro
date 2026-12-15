@@ -405,7 +405,7 @@ def test_gear_has_a_dot_and_a_popup_while_a_newer_release_is_out(lua, tmp_path):
     rt.eval("require('calculatro.uibox')").hover_popups(gear)
     gear.hover(gear)
     lines = [t.split("@")[0] for t in rt.execute(TEXTS)(gear.config.h_popup).values()]
-    assert lines[0] == "Calculatro 9.9.9 is out" and all(line.isascii() for line in lines)
+    assert lines[0] == "Calculatro v9.9.9 is out" and all(line.isascii() for line in lines)
     assert gear.config.button  # still opens the settings
 
     # It stays until the app stops sending it: once the game runs the updated app, which has nothing newer.
@@ -443,7 +443,7 @@ def test_settings_page_offers_to_open_the_newer_release(lua, tmp_path):
     answer_with_release(lua, tmp_path, "1.2.3")
     assert click(lua, "calculatro_settings")
     texts = panel_texts(rt)
-    assert texts[-4:] == ["Check for updates@light", "On@light", "1.2.3 is out@gold", "Open@light"]
+    assert texts[-4:] == ["Check for updates@light", "On@light", "v1.2.3 is out@gold", "Open@light"]
     assert click(lua, "calculatro_open_release")
     assert list(rt.eval("OPENED").values()) == ["https://github.com/sleeklymauler/Calculatro/releases/latest"]
     assert mod.settings_open  # the page stays

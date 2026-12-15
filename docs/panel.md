@@ -279,9 +279,9 @@ type, keeps the default. There are four:
 - **Check for updates** (`update_check`, on by default): the app asks GitHub for the latest release when the
   game starts and once a day after ([architecture.md](architecture.md#checking-for-a-new-release)), and sends
   a newer one's version with the odds. While there is one and the setting is on
-  (`Calculatro.release_update`), the gear has a small gold dot at its top right (`DOT`, in the room its cell
-  keeps beside it, so the panel's size doesn't change) and a popup ("Calculatro 1.2.3 is out"), and under the
-  setting a row says "1.2.3 is out" beside an Open button, which opens the releases page in the player's
+  (`Calculatro.release_update`), the gear has a red dot at its top right (`DOT`, red like the
+  game's alerts so it shows against the orange button, in the room its cell keeps beside it, so the panel's size
+  doesn't change) and a popup ("Calculatro v1.2.3 is out"), and under the setting a row says "v1.2.3 is out" beside an Open button, which opens the releases page in the player's
   browser (`love.system.openURL`, `Calculatro.releases_url`). Nothing dismisses it: the dot stays until the
   player has updated, when the app has nothing newer to send. Turning the setting off hides it at once, and
   the app stops asking.

@@ -180,7 +180,7 @@ function Calculatro.settings_definition(model)
         if r.key == 'update_check' and model.update then
             -- Under its setting: the newer release, and a button that opens its page in the browser.
             local text = { n = G.UIT.C, config = { align = 'cl', minw = NAME_W, maxw = NAME_W },
-                           nodes = { label(model.update .. ' is out', C.GOLD) } }
+                           nodes = { label('v' .. model.update .. ' is out', C.GOLD) } }
             local open = { n = G.UIT.C, config = { align = 'cr', minw = CONTROL_W }, nodes = {
                 button({ plain('Open') }, { 'open_release' },
                        { id = 'calculatro_open_release', w = OPEN_W, padded = true, colour = C.BLUE }),
