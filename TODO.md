@@ -509,15 +509,21 @@ Repo settings and public-facing files, checked with `gh api` on 2026-12-11.
 - [x] **C6** **[low] (carried)** The suite takes about 3.5 minutes; try `pytest-xdist`
   - Done: `-n auto` in `addopts`. 300 s serial, 25 s on 32 cores, with no failures in repeated runs or at 64
     workers. `-m perf` runs serially (`tests/conftest.py`), and `-n0` skips the workers' few seconds of startup.
-- [ ] **C7** **[med] (seen)** No way to run the release workflow without publishing
+- [x] **C7** **[med] (seen)** No way to run the release workflow without publishing
   - Add a `workflow_dispatch` trigger to `release.yml` that lints, tests and builds, but skips
     `gh release create` (and the tag check in `build_release.ps1`). This is the dry run for G2.
-- [ ] **C8** **[med] (seen)** `release.yml` pins its actions by tag
+  - Done (2026-12-14): run by hand, `release.yml` lints, tests and builds without `-Tag`, and keeps the zip as
+    the run's artifact. The release is a second job, run only for a pushed tag and the only one with
+    `contents: write`; it takes the zip the build uploaded.
+- [x] **C8** **[med] (seen)** `release.yml` pins its actions by tag
   - It has `contents: write`, so a moved tag on `actions/checkout` or `setup-uv` could change a release. Pin
     by commit SHA (with the version in a comment); Dependabot updates SHA pins too. Do `ci.yml` as well.
-- [ ] **C9** **[low] (seen)** Players can't check the release zip
+  - Done (2026-12-14): every action in the three workflows, by the SHA of its latest release.
+- [x] **C9** **[low] (seen)** Players can't check the release zip
   - Put the zip's SHA-256 in the release notes, or add `actions/attest-build-provenance` (needs
     `id-token: write` and `attestations: write`).
+  - Done (2026-12-14): the draft's notes start with the zip's SHA-256 and a `Get-FileHash` line to check it,
+    before the generated notes. Keep them when writing 1.0.0's by hand (I13).
 - [ ] **C10** **[low] (seen)** The fuzz tests never run in CI
   - A weekly scheduled workflow running `pytest -m fuzz` with a random `--fuzz-base` (printed, so a failure
     can be reproduced) would cover new states each week without slowing pull requests.

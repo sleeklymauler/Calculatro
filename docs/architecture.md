@@ -355,8 +355,12 @@ It also fails if the pinned SHA-256 isn't python.org's. A new minor version isn'
 hand to check before a release.
 
 The versions in `pyproject.toml`, `lovely.toml`, `Calculatro.json` and `calculatro/__init__.py` must
-match (and `-Tag`, if given). Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, build, and a draft GitHub
-release with the zip. CI doesn't run the build script otherwise, so run it by hand before pushing the tag.
+match (and `-Tag`, if given). Pushing a `v*` tag runs `.github/workflows/release.yml`: lint, tests, build, and a draft
+GitHub release with the zip, its notes starting with the zip's SHA-256. The release is made in a job of its own, the
+only one with write access. Running the workflow by hand (`workflow_dispatch`) is a dry run: the same checks and
+build without the tag check, the zip kept as the run's artifact and nothing released. CI doesn't run the build
+script otherwise, so run it by hand, or the dry run, before pushing the tag. The workflows pin their actions by
+commit SHA, with the version in a comment, and Dependabot updates both.
 
 ## The contract between the halves
 
