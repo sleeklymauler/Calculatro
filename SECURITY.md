@@ -17,12 +17,14 @@ credited in the advisory unless you'd rather not be.
 ## What counts
 
 Calculatro is a mod that starts a program on your PC when Balatro starts, and that program reads and writes files in
-`%AppData%\Balatro`. Security problems include:
+`%AppData%\Balatro`. With "Check for updates" on, the program also asks GitHub's API for the latest release; that's
+its only network access. Security problems include:
 
 - a way to make the mod start a program other than Calculatro's own app;
 - a crafted file (a state file, the settings, a bug report's `state.json` run through `calculatro odds`) that makes
   the app or the mod run code, or read or write files outside its own folders;
-- anything in the release zip that isn't built from this repo.
+- anything in the release zip that isn't built from this repo;
+- a reply to the update check that makes the app or the mod do more than show a version number.
 
 Not security problems:
 

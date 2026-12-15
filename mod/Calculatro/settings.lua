@@ -65,10 +65,19 @@ local SETTINGS = {
                   or 'Auto: chosen from your cores and memory.',
           }
       end },
+    { key = 'update_check', name = 'Check for updates', about = {
+        'When the game starts, and once a day',
+        'after, asks GitHub if a newer version',
+        'of Calculatro is out. If there is one,',
+        'the gear has a dot until you update.',
+        'Sends nothing about you or your game',
+        '(GitHub sees your IP address).',
+    } },
 }
 
 local NAME_W, TOGGLE_W, MEMORY_W = CARD_NAME_W, 0.6, 0.85  -- MEMORY_W fits "8 GB" or "Auto" with room either side
 local CONTROL_W = math.max(TOGGLE_W, cycle_w(MEMORY_W))  -- toggles sit at its right
+local OPEN_W = 0.75  -- the newer release's Open
 local SETTINGS_W = NAME_W + CONTROL_W + 3 * ROW_PAD + 2 * INSET_PAD
 
 -- Reads the settings file, keeping each known setting of the right type
@@ -120,6 +129,15 @@ function Calculatro.step_setting(key, dir)
     end
 end
 
+-- A newer release's version ("1.2.3") while "Check for updates" is on and the
+-- app has found one (Calculatro.newer_release), else nil. It's checked to be a version,
+-- since it's shown as is.
+function Calculatro.release_update()
+    local update = Calculatro.newer_release
+    if not Calculatro.settings.update_check or type(update) ~= 'string' then return nil end
+    return update:match('^%d+%.%d+%.%d+$') and update or nil
+end
+
 -- What the page shows; like the editor, it's rebuilt only when this changes.
 function Calculatro.settings_model()
     local rows = array()
@@ -130,7 +148,7 @@ function Calculatro.settings_model()
             rows[i] = { key = s.key, on = Calculatro.settings[s.key] and true or false }
         end
     end
-    return { settings = true, rows = rows }
+    return { settings = true, rows = rows, update = Calculatro.release_update() }
 end
 
 -- The page, in the same frame as the odds: the title with Done, a header, and
@@ -158,7 +176,17 @@ function Calculatro.settings_definition(model)
                                colour = r.on and C.BLUE or C.L_BLACK })
         end
         local cell = { n = G.UIT.C, config = { align = 'cr', minw = CONTROL_W }, nodes = { control } }
-        rows[i] = row({ name, cell }, { calculatro_anim = 'setting:' .. r.key })
+        rows[#rows + 1] = row({ name, cell }, { calculatro_anim = 'setting:' .. r.key })
+        if r.key == 'update_check' and model.update then
+            -- Under its setting: the newer release, and a button that opens its page in the browser.
+            local text = { n = G.UIT.C, config = { align = 'cl', minw = NAME_W, maxw = NAME_W },
+                           nodes = { label(model.update .. ' is out', C.GOLD) } }
+            local open = { n = G.UIT.C, config = { align = 'cr', minw = CONTROL_W }, nodes = {
+                button({ plain('Open') }, { 'open_release' },
+                       { id = 'calculatro_open_release', w = OPEN_W, padded = true, colour = C.BLUE }),
+            } }
+            rows[#rows + 1] = row({ text, open }, { calculatro_anim = 'setting:release' })
+        end
     end
     return frame({
         row({
@@ -179,6 +207,10 @@ Calculatro.actions.toggle_setting = function(key)
 end
 Calculatro.actions.step_setting = function(arg)
     if Calculatro.settings_open then Calculatro.step_setting(arg[1], arg[2]) end
+end
+-- The newer release's page, in the player's browser (where the README's Updating says what to do).
+Calculatro.actions.open_release = function()
+    if Calculatro.settings_open and Calculatro.release_update() then love.system.openURL(Calculatro.releases_url) end
 end
 
 return { SETTINGS = SETTINGS }

@@ -7,7 +7,7 @@ from typing import Any
 
 from .rules import Rules
 
-SCHEMA = 18
+SCHEMA = 19
 
 RANK_ORDER = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "Jack", "Queen", "King", "Ace"]
 RANK_SHORT = {"10": "T", "Jack": "J", "Queen": "Q", "King": "K", "Ace": "A"}
@@ -293,6 +293,9 @@ class GameState:
     # The player's "Cores used" setting: how many cores the calculations may use, 0 for the app to choose
     # (process.cores_used). It changes no odds, only how soon they come.
     cores: int = 0
+    # The player's "Check for updates" setting: whether the app may ask GitHub for the latest release
+    # (release.UpdateCheck). It changes no odds.
+    update_check: bool = False
 
     @classmethod
     def from_json(cls, d: dict[str, Any]) -> GameState:
@@ -319,7 +322,7 @@ class GameState:
     def _parse(cls, d: dict[str, Any]) -> GameState:
         if not d.get("in_run"):
             return cls(in_run=False, id=_text(d, "id"), memory_gb=_memory_gb(d.get("memory_gb")),
-                       cores=max(0, _number(d, "cores")))
+                       cores=max(0, _number(d, "cores")), update_check=d.get("update_check") is True)
         tracked = d.get("tracked") or {}
         hand = _cards(d.get("hand"))
         discard = _cards(d.get("discard"))
@@ -351,6 +354,7 @@ class GameState:
             observed=observed,
             memory_gb=_memory_gb(d.get("memory_gb")),
             cores=max(0, _number(d, "cores")),
+            update_check=d.get("update_check") is True,
         )
 
     @property

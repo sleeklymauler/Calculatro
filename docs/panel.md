@@ -248,7 +248,7 @@ passed to `popup_definition` as `text`; a function where they depend on the comp
 Settings are the player's, not the run's, so they're kept in `settings.json` in the data folder
 ([architecture.md](architecture.md)) rather than on `G.GAME` (see [architecture.md](architecture.md#snapshots) for when it's read
 and written). Their defaults are in `core.lua`; a file that can't be read, or a setting of the wrong
-type, keeps the default. There are three:
+type, keeps the default. There are four:
 
 - **Face-down hints** (`face_down`, off by default): the [face-down hint](#face-down-hint), and
   only that. The snapshot's `observations` ([architecture.md](architecture.md#shapes)), which the
@@ -276,6 +276,15 @@ type, keeps the default. There are three:
   below it (`cores`), and the file keeps it, like the memory limit. The game can't see an affinity mask
   that holds it to fewer cores (`start /affinity`), so the row may offer more than the app will use: the
   app counts the cores in its own mask (`process.usable_cores`) and holds the setting to one fewer.
+- **Check for updates** (`update_check`, on by default): the app asks GitHub for the latest release when the
+  game starts and once a day after ([architecture.md](architecture.md#checking-for-a-new-release)), and sends
+  a newer one's version with the odds. While there is one and the setting is on
+  (`Calculatro.release_update`), the gear has a small gold dot at its top right (`DOT`, in the room its cell
+  keeps beside it, so the panel's size doesn't change) and a popup ("Calculatro 1.2.3 is out"), and under the
+  setting a row says "1.2.3 is out" beside an Open button, which opens the releases page in the player's
+  browser (`love.system.openURL`, `Calculatro.releases_url`). Nothing dismisses it: the dot stays until the
+  player has updated, when the app has nothing newer to send. Turning the setting off hides it at once, and
+  the app stops asking.
 
 ## Target editor
 

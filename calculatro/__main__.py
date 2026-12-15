@@ -19,6 +19,7 @@ from .engine import Session, clear_caches
 from .hands import Target, combine, get_target
 from .log import header, open_log
 from .pool import InProcessRunner, ProcessRunner, Runner, TaskFailed
+from .release import UpdateCheck
 from .report import build_report, row_key
 from .rules import RULE_JOKERS
 from .search import Search
@@ -77,10 +78,11 @@ def search_target(state: GameState, key: str) -> Target | CardQuery | None:
 def search_basis(state: GameState) -> GameState:
     """What a best-discard search depends on: the state, but not what's selected
     (the search selects cards itself), what's tracked, the game's state name or the
-    "Cores used" setting, which changes no odds. The observations are part of it: a
+    "Cores used" and "Check for updates" settings, which change no odds. The observations are part of it: a
     new sort can change the odds."""
     return replace(state, id=None, state=None, hand=[replace(c, highlighted=False) for c in state.hand],
-                   tracked_hands=[], tracked_cards=[], search=None, cores=0)
+                   tracked_hands=[], tracked_cards=[], search=None, cores=0,
+                   update_check=False)
 
 
 def rule_jokers(state: GameState) -> frozenset[str]:
@@ -141,7 +143,8 @@ class Failures:
 
 
 class Outbox:
-    """Delivers payloads to the mod's panel: the latest odds, with the latest search's result on them.
+    """Delivers payloads to the mod's panel: the latest odds, with the latest search's result and a newer release
+    (`update`, set by `run_watch`) on them.
 
     `panel` returns False if it couldn't deliver one for a lock; that payload is then sent again every RETRY
     seconds (`retry`) until it is, or a newer one replaces it. It raises an `OSError` for any other failure, which
@@ -151,6 +154,7 @@ class Outbox:
     def __init__(self, panel: Callable[[dict], object]):
         self.panel = panel
         self.odds: dict | None = None  # the latest odds payload, before the search's result goes on it
+        self.update: str | None = None  # a newer release's version, for every payload (overlay.UPDATE)
         self.unsent: dict | None = None  # the latest payload, until the panel gets it
         self.retry_at = 0.0
         self.unwritten = ""  # why the odds file couldn't be written, as last logged ("" once it has been)
@@ -160,7 +164,8 @@ class Outbox:
         if odds is not None:
             self.odds = odds
         if self.odds is not None:
-            self._send({**self.odds, "search": search} if search else self.odds)
+            payload = {**self.odds, "search": search} if search else self.odds
+            self._send({**payload, overlay.UPDATE: self.update} if self.update else payload)
 
     def retry(self) -> None:
         """Send again the payload the panel didn't get, once it's time to."""
@@ -340,7 +345,7 @@ def run_watch(source: StateSource, panel: Callable[[dict], object], *, poll_inte
               stop: Callable[[], bool] = lambda: False,
               limits: Limits = LIMITS, watchdog: Watchdog | None = None,
               memory_limit: Callable[[int | None], int] | None = None, runner: Runner | None = None,
-              cores: Callable[[int, int], int] | None = None) -> None:
+              cores: Callable[[int, int], int] | None = None, updates: UpdateCheck | None = None) -> None:
     """Work out the odds of what each new state tracks, and the best discards it asks for, in the background
     (`OddsJobs`, `SearchJobs`), for the mod's panel, until `stop()`.
 
@@ -356,6 +361,9 @@ def run_watch(source: StateSource, panel: Callable[[dict], object], *, poll_inte
     With `cores`, each state sets how many worker processes a pool.ProcessRunner has, to
     `cores(state.cores, the memory limit)`: the player's "Cores used" setting, which is part of neither basis,
     as it changes no odds.
+
+    With `updates`, the latest state's "Check for updates" setting lets it check for a newer release, which goes
+    on every payload (`Outbox`) while the setting is on.
 
     A state holding other rule jokers (`rule_jokers`) empties the engine's caches (`engine.clear_caches`, and the
     worker processes'), so what the old rules built doesn't keep its memory.
@@ -374,6 +382,7 @@ def run_watch(source: StateSource, panel: Callable[[dict], object], *, poll_inte
     odds = OddsJobs(limits, watchdog, session, failures, runner)
     searches = SearchJobs(limits, watchdog, session, failures, runner)
     rules_held: frozenset[str] | None = None  # `rule_jokers` of the latest state
+    update_check = False  # the latest state's "Check for updates" setting
     while not stop():
         try:
             outbox.retry()
@@ -388,8 +397,14 @@ def run_watch(source: StateSource, panel: Callable[[dict], object], *, poll_inte
                     watchdog.memory_limit = memory_limit(state.memory_gb)
                 if cores is not None:
                     runner.resize(cores(state.cores, watchdog.memory_limit), watchdog.memory_limit)
+                update_check = state.update_check
+                if updates is not None:
+                    outbox.update = updates.poll(update_check)  # off at once with the setting
                 searches.update(state)
                 outbox.show(odds.update(state), searches.found)
+            if updates is not None and (update := updates.poll(update_check)) != outbox.update:
+                outbox.update = update
+                outbox.show(None, searches.found)
             if searches.poll():
                 outbox.show(None, searches.found)
             payload = odds.poll(poll_interval)
@@ -531,7 +546,7 @@ def main(argv: list[str] | None = None) -> int:
                   watchdog=Watchdog(lambda: process.memory_used() + runner.memory_used(),
                                     process.memory_limit(None, installed)),
                   memory_limit=lambda gb: process.memory_limit(gb, installed), runner=runner,
-                  cores=process.cores_used)
+                  cores=process.cores_used, updates=UpdateCheck())
     except KeyboardInterrupt:
         pass
     finally:
