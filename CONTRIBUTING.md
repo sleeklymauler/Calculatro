@@ -158,6 +158,9 @@ When ty can't see why a value has its type:
 
 ## Pull requests
 
+- Only maintainers can push to this repository, so [fork it](https://github.com/sleeklymauler/Calculatro/fork), push
+  a branch to your fork and open the pull request from there. If you've already cloned this repository,
+  `gh repo fork --remote` creates the fork and points `origin` at it.
 - Keep each one to one change, with tests for it, and `pytest`, `ruff check .` and `ty check` passing.
   [CI](.github/workflows/ci.yml) runs them on every pull request, the tests on Python 3.14.
 - Update AGENTS.md, the README or `docs/` when you change what they describe.
