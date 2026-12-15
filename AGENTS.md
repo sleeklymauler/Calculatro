@@ -16,7 +16,8 @@ syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bas
 - Single test: `uv run pytest -n0 tests/test_engine.py::test_name` (`-n0` skips starting the
   workers, a few seconds)
 - Fuzz: `uv run pytest -m fuzz` (1000 random states against brute force, about 15 s;
-  `--fuzz-seeds N --fuzz-base B` for others). Run it after changing the engine or the search.
+  `--fuzz-seeds N --fuzz-base B` for others). Run it after changing the engine or the search. CI runs 10000 new seeds weekly
+  (`.github/workflows/fuzz.yml`).
 - Lint: `uv run ruff check .` (`--fix` applies the safe fixes, including import sorting). Configured in
   `pyproject.toml`; there's no formatter.
 - Type check: `uv run ty check` (`calculatro/` and the shared test helpers, not the `test_*` modules; checked
