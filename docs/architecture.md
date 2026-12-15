@@ -354,7 +354,7 @@ runs `scripts/check_python_release.py` every Monday: if python.org has a newer r
 It also fails if the pinned SHA-256 isn't python.org's. A new minor version isn't reported. Run the script by
 hand to check before a release.
 
-`.github/workflows/fuzz.yml` runs `pytest -m fuzz` every Wednesday on 10000 seeds from a random
+`.github/workflows/fuzz.yml` runs `tests/test_fuzz.py` every Wednesday on 10000 seeds from a random
 `--fuzz-base` (a million or more, printed at the top of the run), so the fuzz tests cover new states without
 slowing pull requests. If a seed fails, it opens a "Fuzz tests failed" issue with the command to run each failing
 seed again, or comments on the one already open. Run it by hand to choose the base or the number of seeds.
