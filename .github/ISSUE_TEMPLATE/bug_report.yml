@@ -23,7 +23,7 @@ body:
     attributes:
       label: Calculatro version
       description: From the release zip's name, or `version` in `Mods\Calculatro\lovely.toml`.
-      placeholder: 0.1.0
+      placeholder: 1.0.0
     validations:
       required: true
   - type: input
