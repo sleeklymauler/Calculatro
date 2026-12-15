@@ -1,5 +1,5 @@
 # Once a week, runs tests/test_fuzz.py on seeds nobody has tried: random states checked against brute force
-# (`pytest -m fuzz`), from a random --fuzz-base, so each run covers new states without slowing pull requests.
+# (as `pytest -m fuzz` does, but with every seed), from a random --fuzz-base, so each run covers new states without slowing pull requests.
 # The base is printed at the top of the run. If a seed fails, opens a "Fuzz tests failed" issue with the
 # seeds and the command to run each again, or comments on the one already open.
 #
@@ -62,7 +62,9 @@ jobs:
           SEEDS: ${{ steps.seeds.outputs.seeds }}
         run: |
           set +e
-          uv run --no-sync pytest -m fuzz tests/test_fuzz.py --fuzz-base "$BASE" --fuzz-seeds "$SEEDS" \
+          # By name, not `-m fuzz`, which leaves out the range's first few seeds (unmarked, since a plain
+          # `pytest` runs them: FUZZ_ALWAYS in tests/conftest.py). From a random base nothing else would.
+          uv run --no-sync pytest -m "" tests/test_fuzz.py::test_odds_and_search --fuzz-base "$BASE" --fuzz-seeds "$SEEDS" \
             -rf --tb=short 2>&1 | tee pytest.log
           status=${PIPESTATUS[0]}
           failed=$(grep -o '^FAILED tests/test_fuzz.py::test_odds_and_search\[[0-9]*\]' pytest.log \
@@ -85,6 +87,7 @@ jobs:
           SEEDS: ${{ needs.fuzz.outputs.seeds }}
           FAILED: ${{ needs.fuzz.outputs.failed }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          KIND: ${{ github.event_name == 'schedule' && 'weekly fuzz run' || 'fuzz run started by hand' }}
         run: |
           if [ -n "$FAILED" ]; then
             count=$(echo $FAILED | wc -w)
@@ -101,7 +104,7 @@ jobs:
           else
             found="No seed's test failed, so something else did: see the run's log."
           fi
-          body="The [weekly fuzz run]($RUN) failed, on \`--fuzz-base $BASE --fuzz-seeds $SEEDS\`.
+          body="The [$KIND]($RUN) failed, on \`--fuzz-base $BASE --fuzz-seeds $SEEDS\`.
 
           $found
 
