@@ -184,6 +184,7 @@ local function receive_odds(raw)
         return
     end
     Calculatro.ack_id = odds.id
+    Calculatro.newer_release = odds.update  -- on every payload while there's a newer release (release_update)
     if not odds.pending and this_round(odds.id) then Calculatro.odds = merged(odds, Calculatro.odds) end
     Calculatro.receive_search(odds.search)
 end

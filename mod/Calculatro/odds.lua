@@ -8,6 +8,7 @@ local widgets = require('calculatro.widgets')
 require('calculatro.builder')
 require('calculatro.search')
 require('calculatro.app')
+require('calculatro.settings')
 
 local HANDS, SHORT_NAMES = tracked.HANDS, tracked.SHORT_NAMES
 local NAME_W, VALUE_W, GAP_W = widgets.NAME_W, widgets.VALUE_W, widgets.GAP_W
@@ -152,7 +153,8 @@ end
 function Calculatro.panel_model()
     local t = Calculatro.tracked()
     local model = { targets = array(), cards = array(),
-                    can_add = Calculatro.can_add_hand() or Calculatro.can_add_card() }
+                    can_add = Calculatro.can_add_hand() or Calculatro.can_add_card(),
+                    update = Calculatro.release_update() }
     if #t.hands == 0 and #t.cards == 0 then
         model.message = 'Nothing tracked'
         return model
@@ -412,7 +414,7 @@ function Calculatro.definition(model, per)
     local column_nodes = columns(split(list, math.max(1, per or Calculatro.row_count(model))), colours)
     local count = math.max(1, (#column_nodes + 1) / 2)
     local width = COLUMN_W * count + COLUMN_GAP * (count - 1)
-    local plus, gear = plus_cell(model, colours), settings_cell()
+    local plus, gear = plus_cell(model, colours), settings_cell(model.update)
     local message = label(model.message or '', colours.muted, SCALE * 0.85)
     local body = {}
     if #list > 0 then

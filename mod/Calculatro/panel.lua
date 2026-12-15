@@ -87,8 +87,8 @@ end
 -- row's message, and what a value's popup says, which refresh_panel updates
 -- in place. Whether a target hand has a Discard value (`has_discard`) is
 -- layout: its arrow comes and goes with it. So is whether a value has a
--- popup (an approximation, a value given up on), and the search's popup,
--- which are on the cells.
+-- popup (an approximation, a value given up on), the search's popup and a
+-- newer release (the gear's dot and its popup), which are on the cells.
 local VALUE_FIELDS = { keep = true, discard = true, trend = true, keep_stale = true, discard_stale = true }
 local POPUP_FIELDS = { keep_popup = true, discard_popup = true }
 local function layout_key(model)
@@ -109,7 +109,8 @@ local function layout_key(model)
     end
     local empty = #model.targets == 0 and #model.cards == 0
     return encode({ targets = rows(model.targets), cards = rows(model.cards), can_add = model.can_add,
-                    message = empty and model.message or nil, message_popup = model.message_popup })
+                    message = empty and model.message or nil, message_popup = model.message_popup,
+                    update = model.update })  -- the gear's dot and popup
 end
 
 -- The value nodes' configs in a definition, by id (config.calculatro_value),
