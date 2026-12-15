@@ -1,0 +1,115 @@
+# Once a week, runs tests/test_fuzz.py on seeds nobody has tried: random states checked against brute force
+# (`pytest -m fuzz`), from a random --fuzz-base, so each run covers new states without slowing pull requests.
+# The base is printed at the top of the run. If a seed fails, opens a "Fuzz tests failed" issue with the
+# seeds and the command to run each again, or comments on the one already open.
+#
+# Run by hand (Actions > Fuzz > Run workflow) to choose the base or the number of seeds.
+name: Fuzz
+
+on:
+  schedule:
+    - cron: "41 9 * * 3"  # Wednesdays, 09:41 UTC
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "First seed (blank for a random one)"
+        required: false
+        default: ""
+      seeds:
+        description: "How many seeds"
+        required: false
+        default: "10000"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    outputs:
+      base: ${{ steps.seeds.outputs.base }}
+      seeds: ${{ steps.seeds.outputs.seeds }}
+      failed: ${{ steps.fuzz.outputs.failed }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.14"
+          enable-cache: true
+      - run: uv sync --locked
+      - id: seeds
+        env:
+          BASE: ${{ inputs.base }}
+          SEEDS: ${{ inputs.seeds || '10000' }}
+        run: |
+          # Seeds below a million are left to runs by hand; a random base above that rarely overlaps an earlier one.
+          if [ -z "$BASE" ]; then
+            BASE=$(python3 -c "import secrets; print(1_000_000 + secrets.randbelow(2_000_000_000))")
+          fi
+          case "$BASE$SEEDS" in *[!0-9]*) echo "::error::base and seeds must be whole numbers"; exit 1;; esac
+          echo "::notice title=Fuzz seeds::--fuzz-base $BASE --fuzz-seeds $SEEDS"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "seeds=$SEEDS" >> "$GITHUB_OUTPUT"
+      - id: fuzz
+        env:
+          BASE: ${{ steps.seeds.outputs.base }}
+          SEEDS: ${{ steps.seeds.outputs.seeds }}
+        run: |
+          set +e
+          uv run --no-sync pytest -m fuzz tests/test_fuzz.py --fuzz-base "$BASE" --fuzz-seeds "$SEEDS" \
+            -rf --tb=short 2>&1 | tee pytest.log
+          status=${PIPESTATUS[0]}
+          failed=$(grep -o '^FAILED tests/test_fuzz.py::test_odds_and_search\[[0-9]*\]' pytest.log \
+            | grep -o '[0-9]*\]$' | tr -d ']' | sort -n | tr '\n' ' ')
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+  report:
+    # Only a run that got as far as the tests: a failure to set up has no seeds to report.
+    if: failure() && needs.fuzz.outputs.base != ''
+    needs: fuzz
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write  # to open or comment on the issue
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ needs.fuzz.outputs.base }}
+          SEEDS: ${{ needs.fuzz.outputs.seeds }}
+          FAILED: ${{ needs.fuzz.outputs.failed }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -n "$FAILED" ]; then
+            count=$(echo $FAILED | wc -w)
+            found="$count of the seeds failed. Run each again with:
+
+          \`\`\`
+          $(for seed in $(echo $FAILED | tr ' ' '\n' | head -20); do
+              echo "uv run pytest -n0 tests/test_fuzz.py::test_odds_and_search --fuzz-base $seed --fuzz-seeds 1"
+            done)
+          \`\`\`"
+            [ "$count" -gt 20 ] && found="$found
+
+          (the first 20 of them)"
+          else
+            found="No seed's test failed, so something else did: see the run's log."
+          fi
+          body="The [weekly fuzz run]($RUN) failed, on \`--fuzz-base $BASE --fuzz-seeds $SEEDS\`.
+
+          $found
+
+          A failure prints the state as the mod would export it, and what its face-down cards are."
+          open=$(gh issue list --state open --search 'in:title "Fuzz tests failed"' --json number,title \
+            --jq '[.[] | select(.title == "Fuzz tests failed")][0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "Fuzz tests failed" --body "$body"
+          fi
