@@ -231,7 +231,7 @@ local MAGNIFIER = { '.##...', '#..#..', '#..#..', '.##...', '....#.', '.....#' }
 local PENCIL = { '....##', '...###', '..###.', '.###..', '.##...', '#.....' }
 local GEAR = { '....#....', '.#.###.#.', '..#####..', '.##...##.', '###...###', '.##...##.', '..#####..',
                '.#.###.#.', '....#....' }
-local DOT = { '##', '##' }
+local DOT = { '.##.', '####', '####', '.##.' }
 
 -- Room above and below text in the editor's boxes: m6x11's descenders (g,
 -- p, y) hang below a text node's box, so they'd poke out of a box only as
@@ -321,9 +321,9 @@ local TITLE_ROW = { calculatro_anim = 'title' }
 
 -- The gear after the title's +, which opens the settings page. As tall as
 -- the + beside it, whose text is at TITLE_SCALE. With a newer release
--- (`update`, its version), a gold dot at its top right, in the room the cell
--- keeps beside it, and a popup saying so.
-local GEAR_W = 0.35
+-- (`update`, its version), a red dot at its top right, in the room the cell
+-- keeps beside it (DOT is 4 font pixels wide), and a popup saying so.
+local GEAR_W = 0.38
 local function settings_cell(update)
     local C = G.C
     local h = TEXT_H * TITLE_SCALE / SCALE
@@ -332,11 +332,11 @@ local function settings_cell(update)
     local nodes = { gear }
     if update then
         gear.config.collideable = true
-        gear.config.calculatro_popup = { name = 'Calculatro ' .. update .. ' is out', text = {
+        gear.config.calculatro_popup = { name = 'Calculatro v' .. update .. ' is out', text = {
             'Open the settings to get it.',
         } }
         nodes[2] = { n = G.UIT.C, config = { align = 'tm', minh = h, padding = 0 }, nodes = {
-            glyph('update', DOT, C.GOLD),
+            glyph('update', DOT, C.RED),
         } }
     end
     return { n = G.UIT.C, config = { align = 'cl', minw = GEAR_W }, nodes = nodes }
