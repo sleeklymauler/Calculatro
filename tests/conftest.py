@@ -4,7 +4,7 @@ and `fakes`."""
 
 import pytest
 
-from calculatro import process, search, tasks
+from calculatro import process, release, search, tasks
 from calculatro.engine import sampling
 from fakes import FakeClock
 from hand_driver import Game
@@ -70,6 +70,15 @@ def priority_kept(monkeypatch) -> None:
     """`main` lowers the app's priority when the game starts it (`process.set_low_priority`), which in a test
     would be the tests' own process's, for every test after it. (test_process checks the real one in a child.)"""
     monkeypatch.setattr(process, "set_low_priority", lambda: True)
+
+
+@pytest.fixture(autouse=True)
+def no_release_check(monkeypatch) -> None:
+    """No test asks GitHub for the latest release: `main` checks for one (release.UpdateCheck) while a state has
+    "Check for updates" on, as the mod's default does. Tests of the check give it a `fetch` of their own."""
+    def offline(*args, **kw):
+        raise OSError("tests don't reach GitHub")
+    monkeypatch.setattr(release, "fetch_latest", offline)
 
 
 @pytest.fixture

@@ -575,9 +575,13 @@ Not findings, and none of them new since the last review except the first two.
 - [ ] **I9** A configurable hotkey, and controller support for the panel's buttons
 - [x] **I10** `calculatro odds FILE` to print one report and exit, for reproducing a bug report's state file; `--version`
   - `calculatro odds` done with A9, `--version` on 2026-12-11 (`test_version`).
-- [ ] **I11** Tell players when a new release is out
+- [x] **I11** Tell players when a new release is out
   - Updating is by hand (README, "Updating"). An opt-in check of GitHub's latest-release API, with a small
     "update available" note on the panel. Off by default, or the README says what it sends.
+  - Done (2026-12-14): "Check for updates", on by default, with the README and its popup saying what it sends.
+    The app asks GitHub (`release.py`) when the game starts and daily, and sends a newer version with the odds
+    (state schema 19, odds schema 11). The gear gets a gold dot and a popup until the player updates, and the
+    settings an Open button for the releases page. Needs trying in game: the dot's place and the popup.
 - [ ] **I12** List the mod where Balatro players find mods, such as the community mod index the mod managers
   read; `Calculatro.json` already has the Steamodded metadata
 - [ ] **I13** Write the 1.0.0 release notes by hand: a short "what it does" with a GIF (`--generate-notes` only

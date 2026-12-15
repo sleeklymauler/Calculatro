@@ -85,7 +85,8 @@ itself (`Calculatro.replace_file`, `read_odds`).
 The player's settings ([panel.md](panel.md#settings)) are kept in `settings.json`, which only
 the mod uses. It's read once as the mod starts, before the thread does, and written on the thread
 (its newest settings, in the same pass as the newest snapshot), or by the mod itself without one. The
-app learns the two it needs, "Memory limit" and "Cores used", from the snapshot (`memory_gb`, `cores`).
+app learns the three it needs, "Memory limit", "Cores used" and "Check for updates", from the snapshot
+(`memory_gb`, `cores`, `update_check`).
 
 ### File access
 
@@ -100,6 +101,22 @@ username isn't plain ASCII (`test_mod_never_uses_a_function_taking_an_ansi_path`
 dataclasses → `engine/` computes exact odds → `report.py` collects them into a `Report` →
 `overlay.py` turns it into the mod's payload, and `__main__.run_watch` writes that to the odds file.
 `text.py` formats the state, a `Report` and a search as text, for `calculatro odds` only.
+
+### Checking for a new release
+
+The app's only network access is the "Check for updates" setting ([panel.md](panel.md#settings), on by
+default). While the latest snapshot has it on (`update_check`), `release.UpdateCheck` asks GitHub's API for
+the repo's latest release (`release.fetch_latest`: one GET of `/repos/<repo>/releases/latest`, which leaves
+out drafts and prereleases, with `User-Agent: Calculatro/<version>` and nothing else), in a thread of its own
+with a 10 s timeout, so the odds never wait on it. It asks when it first sees the setting on, then every 24 h
+while the app runs, or an hour after a check that failed (logged once for each kind of error: it's usually
+being offline). Nothing is kept on disk, so each launch of the game asks once.
+
+A release whose tag (`v1.2.3`) is a later version than the app's own (`__version__`, which
+`test_versions_match` keeps equal to the mod's) goes on every payload as `update` (`Outbox`), until a state
+has the setting off; then it's off that state's first payload. So the gear's dot stays until the player runs
+the updated app, which has nothing newer. The tests never reach GitHub: `conftest.py`'s `no_release_check`
+makes `fetch_latest` fail, and the check's tests give it a `fetch` of their own.
 
 The engine is a package of four modules, each importing only those before it. The rest of the app
 imports from `engine` itself, which re-exports what it uses (`engine/__init__.py`):
@@ -363,7 +380,7 @@ may be the last session's file, which the app replaces once it answers, so it's 
 ### Shapes
 
 - The odds file never contains `null` (the Lua decoder doesn't support it).
-- The odds file (`odds_schema` 10) answers a snapshot with `{id, pending: true}`, then with its odds as
+- The odds file (`odds_schema` 11) answers a snapshot with `{id, pending: true}`, then with its odds as
   they're found: `partial: true` until the last (an approximation still being refined counts as to
   come). Each row is `{key, keep, discard, trend}`, card rows without `keep`. A value that isn't exact
   odds has a mark beside it, `keep_mark` or `discard_mark` (`overlay.mark`): `{state: "pending"}` with
@@ -380,12 +397,18 @@ may be the last session's file, which the app replaces once it answers, so it's 
   its options and a `mark` like an approximation's, `{state: "final", how, low, high, limit}`, the
   range being the best option's likely odds (`overlay.search`); one that couldn't is answered with
   `options: []` and a `mark` without a `how`.
+- Any payload may carry `update`, a newer release's version (`"1.2.3"`), while the snapshot it answers has
+  "Check for updates" on ([Checking for a new release](#checking-for-a-new-release)). The mod keeps the last
+  payload's (`Calculatro.newer_release`), and shows only a version of three numbers, and only while the
+  setting is on (`Calculatro.release_update`).
 - The snapshot also sends `select_limit` (`G.hand.config.highlighted_limit`) and the latest `search`
   request; the odds file's `search` answers it ([panel.md](panel.md#best-discard-button)).
 - Every snapshot, in a run or not, sends `memory_gb`, the "Memory limit" setting as the panel shows it
   (`Calculatro.memory_gb`: already no more than half the computer's memory). Anything but a whole
   number above 0 parses as `None`, the default. And `cores`, the "Cores used" setting the same way
   (`Calculatro.cores`): 0 for Auto, which is also what anything but a whole number above 0 parses as.
+  And `update_check`, the "Check for updates" setting: only `true` turns it on. Neither `cores` nor
+  `update_check` changes the odds, so neither is part of `search_basis` or `odds_basis`.
 - Empty Lua tables can arrive as `{}` rather than `[]`; the encoder tags arrays with an `ARRAY`
   metatable, and `state._cards` also handles it.
 - Card fields mirror Balatro internals: `rank_id` 2..14 (Ace=14), `enhancement` is the center key

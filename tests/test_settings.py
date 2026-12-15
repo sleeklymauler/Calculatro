@@ -4,10 +4,11 @@ import json
 
 import pytest
 
-from calculatro import process
-from calculatro.paths import DATA_DIR, LOG_FILE, SETTINGS_FILE, data_dir
+import calculatro.__main__ as cli
+from calculatro import overlay, process
+from calculatro.paths import DATA_DIR, LOG_FILE, ODDS_FILE, SETTINGS_FILE, data_dir
 from hand_driver import Game
-from panel_driver import TEXTS, answer, click, find, panel_texts
+from panel_driver import TEXTS, answer, click, find, panel_texts, read_state
 
 pytest.importorskip("lupa")
 
@@ -36,7 +37,8 @@ def test_gear_opens_the_settings_in_place_of_the_odds_until_done(lua, tmp_path):
     assert panel_texts(rt) == ["CALCULATRO@light", "Done@light", "Settings@muted",
                                "Face-down hints@light", "Off@light",
                                "Memory limit@light", "<@light", "2 GB@light", ">@light",
-                               "Cores used@light", "<@light", "Auto@light", ">@light"]
+                               "Cores used@light", "<@light", "Auto@light", ">@light",
+                               "Check for updates@light", "On@light"]
     assert rt.eval("BOXES[#BOXES].config.can_collide")
     # New odds and snapshots don't rebuild it under the cursor.
     boxes = rt.eval("#BOXES")
@@ -73,11 +75,11 @@ def test_toggle_turns_a_setting_on_and_off_and_saves_it(lua, tmp_path):
     assert click(lua, toggle)
     assert mod.settings.face_down
     assert panel_texts(rt)[4] == "On@light" and find(rt, toggle).config.colour == "blue"
-    assert saved(tmp_path) == {"face_down": True, "memory_gb": 2, "cores": 0}
+    assert saved(tmp_path) == {"face_down": True, "memory_gb": 2, "cores": 0, "update_check": True}
 
     assert click(lua, toggle)
     assert not mod.settings.face_down and panel_texts(rt)[4] == "Off@light"
-    assert saved(tmp_path) == {"face_down": False, "memory_gb": 2, "cores": 0}
+    assert saved(tmp_path) == {"face_down": False, "memory_gb": 2, "cores": 0, "update_check": True}
 
 
 def test_setting_name_explains_it_when_hovered(lua, tmp_path):
@@ -179,7 +181,7 @@ def test_memory_cycle_steps_through_the_choices_and_saves(lua, tmp_path):
     assert shown() == "2 GB"
     assert click(lua, "calculatro_setting_memory_gb_next")
     assert mod.settings.memory_gb == 4 and shown() == "4 GB"
-    assert saved(tmp_path) == {"face_down": False, "memory_gb": 4, "cores": 0}
+    assert saved(tmp_path) == {"face_down": False, "memory_gb": 4, "cores": 0, "update_check": True}
     assert click(lua, "calculatro_setting_memory_gb_next")
     assert click(lua, "calculatro_setting_memory_gb_next")  # wraps around
     assert mod.settings.memory_gb == 1 and shown() == "1 GB"
@@ -276,7 +278,7 @@ def test_cores_cycle_steps_through_the_choices_and_saves(lua, tmp_path):
     assert shown() == "Auto"
     assert click(lua, "calculatro_setting_cores_next")
     assert mod.settings.cores == 1 and shown() == "1"
-    assert saved(tmp_path) == {"face_down": False, "memory_gb": 2, "cores": 1}
+    assert saved(tmp_path) == {"face_down": False, "memory_gb": 2, "cores": 1, "update_check": True}
     assert click(lua, "calculatro_setting_cores_prev")
     assert click(lua, "calculatro_setting_cores_prev")  # wraps around
     assert mod.settings.cores == 3 and shown() == "3"
@@ -346,7 +348,7 @@ def test_settings_are_saved_on_the_file_thread(threaded, tmp_path):
 
     rt.eval("RUN_THREAD")()
     mod.check_worker()
-    assert saved(tmp_path) == {"face_down": True, "memory_gb": 2, "cores": 0}
+    assert saved(tmp_path) == {"face_down": True, "memory_gb": 2, "cores": 0, "update_check": True}
     # The snapshot handed over with them was written too.
     assert mod.state_id is not None
 
@@ -365,3 +367,89 @@ def test_settings_that_cannot_be_saved_are_reported(threaded, tmp_path):
     rt.eval("love.filesystem").write = real
     assert mod.settings.face_down  # still on for this session
     assert "could not save the settings: locked" in (data_dir(tmp_path) / LOG_FILE).read_text(encoding="utf-8")
+
+
+# "Check for updates": the app puts a newer release on the odds (release.UpdateCheck), and the gear shows it.
+
+def answer_with_release(lua, tmp_path, version="9.9.9"):
+    """Answer the mod's latest state as the app does once it has found a newer release."""
+    rt, mod = lua
+    state = read_state(tmp_path)
+    payload = cli.calculate(state, *cli.tracked(state))
+    if version is not None:
+        payload[overlay.UPDATE] = version
+    assert overlay.write(data_dir(tmp_path) / ODDS_FILE, payload)
+    mod.update(0.2)
+
+
+def test_the_snapshot_says_whether_to_check_for_updates(lua, tmp_path):
+    rt, mod = lua
+    answer(lua, tmp_path)
+    assert read_state(tmp_path).update_check  # on by default
+    mod.set_setting("update_check", False)
+    mod.write_snapshot()
+    assert not read_state(tmp_path).update_check
+
+
+def test_gear_has_a_dot_and_a_popup_while_a_newer_release_is_out(lua, tmp_path):
+    rt, mod = lua
+    mod.update(1.0)
+    answer(lua, tmp_path)
+    mod.update(0.2)
+    assert "[update]" not in panel_texts(rt)
+    answer_with_release(lua, tmp_path)
+    texts = panel_texts(rt)
+    assert texts[texts.index("[settings]") + 1] == "[update]"
+    gear = find(rt, "calculatro_settings")
+    rt.execute("UIElement = {hover = function(self) end}")
+    rt.eval("require('calculatro.uibox')").hover_popups(gear)
+    gear.hover(gear)
+    lines = [t.split("@")[0] for t in rt.execute(TEXTS)(gear.config.h_popup).values()]
+    assert lines[0] == "Calculatro 9.9.9 is out" and all(line.isascii() for line in lines)
+    assert gear.config.button  # still opens the settings
+
+    # It stays until the app stops sending it: once the game runs the updated app, which has nothing newer.
+    mod.update(5.0)
+    assert "[update]" in panel_texts(rt)
+    answer_with_release(lua, tmp_path, None)
+    assert "[update]" not in panel_texts(rt)
+
+
+def test_setting_off_hides_the_dot_at_once(lua, tmp_path):
+    rt, mod = lua
+    mod.update(1.0)
+    answer(lua, tmp_path)
+    answer_with_release(lua, tmp_path)
+    assert "[update]" in panel_texts(rt)
+    mod.set_setting("update_check", False)
+    mod.update(0.01)
+    assert "[update]" not in panel_texts(rt)
+
+
+@pytest.mark.parametrize("version", ["9.9", "9.9.9-rc1", "<b>9.9.9", 999])
+def test_anything_but_a_version_shows_nothing(lua, tmp_path, version):
+    rt, mod = lua
+    mod.update(1.0)
+    answer(lua, tmp_path)
+    answer_with_release(lua, tmp_path, version)
+    assert "[update]" not in panel_texts(rt)
+
+
+def test_settings_page_offers_to_open_the_newer_release(lua, tmp_path):
+    rt, mod = lua
+    rt.execute("OPENED = {}; love.system.openURL = function(url) OPENED[#OPENED + 1] = url end")
+    mod.update(1.0)
+    answer(lua, tmp_path)
+    answer_with_release(lua, tmp_path, "1.2.3")
+    assert click(lua, "calculatro_settings")
+    texts = panel_texts(rt)
+    assert texts[-4:] == ["Check for updates@light", "On@light", "1.2.3 is out@gold", "Open@light"]
+    assert click(lua, "calculatro_open_release")
+    assert list(rt.eval("OPENED").values()) == ["https://github.com/sleeklymauler/Calculatro/releases/latest"]
+    assert mod.settings_open  # the page stays
+
+    assert click(lua, "calculatro_setting_update_check")
+    assert not mod.settings.update_check
+    assert panel_texts(rt)[-2:] == ["Check for updates@light", "Off@light"]
+    assert find(rt, "calculatro_open_release") is None
+    assert saved(tmp_path)["update_check"] is False

@@ -18,6 +18,10 @@ Once a best-discard search the mod asked for has finished, every payload
 carries its result (`search`), until the hand changes: the mod selects the
 cards, which sends a new snapshot and so new payloads, and those mustn't lose
 the options it cycles through.
+
+With the "Check for updates" setting on, every payload also carries the
+version of a newer release (`update`, "1.2.3"), if there is one
+(release.UpdateCheck).
 """
 
 import json
@@ -33,7 +37,8 @@ from .search import Search
 from .state import GameState
 from .worker import TIME, TooSlow
 
-SCHEMA = 10  # `odds_schema` in the mod's core.lua
+SCHEMA = 11  # `odds_schema` in the mod's core.lua
+UPDATE = "update"  # the key of a newer release's version
 
 # The panel fits 3 columns (`max_columns` in the mod's tracked.lua; a 4th reaches
 # the HUD sidebar) of 6 rows under the consumables. Target hands and card

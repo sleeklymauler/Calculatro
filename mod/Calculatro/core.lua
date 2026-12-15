@@ -13,8 +13,8 @@ local Calculatro = {
     odds_elapsed = 0,
     clock = 0,
     last_json = nil,
-    schema = 18,
-    odds_schema = 10,
+    schema = 19,
+    odds_schema = 11,
     -- Snapshot ids are '<session>:<seq>'; the app echoes them back with its odds.
     session = string.format('%d-%d', os.time(), math.floor(os.clock() * 1000)),
     seq = 0,
@@ -49,8 +49,11 @@ local Calculatro = {
         face_down = false,  -- the hint over a face-down card: what the hand's sorts say it can be
         memory_gb = 2,  -- the most the app's calculations may use, in GB (memory.lua)
         cores = 0,  -- how many cores they may use; 0 lets the app choose (cores.lua)
+        update_check = true,  -- the app asks GitHub for the latest release, and the gear shows a newer one
     },
     settings_open = nil,  -- true while the settings page is open
+    newer_release = nil,  -- a newer release's version ("1.2.3"), as the app last said
+    releases_url = 'https://github.com/sleeklymauler/Calculatro/releases/latest',  -- the release.REPO's
     editor = nil,    -- {tab = 'hands' or 'cards', page = n} while the target editor is open
     editor_tab = 'hands',  -- the tab last shown, which the editor reopens on
     page_game = nil, page_round = nil,  -- the blind (G.GAME and its round) the editor and settings stay open in

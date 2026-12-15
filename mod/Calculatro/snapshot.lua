@@ -190,7 +190,7 @@ end
 function Calculatro.snapshot()
     if not (G and G.GAME and G.deck and G.hand and G.STAGE == G.STAGES.RUN) then
         return { schema = Calculatro.schema, in_run = false, memory_gb = Calculatro.memory_gb(),
-                 cores = Calculatro.cores() }
+                 cores = Calculatro.cores(), update_check = Calculatro.settings.update_check }
     end
     local round = G.GAME.current_round or {}
     -- Sorted like the deck: Amber Acorn flips the jokers face down and
@@ -233,5 +233,7 @@ function Calculatro.snapshot()
         memory_gb = Calculatro.memory_gb(),
         -- The "Cores used" setting as it applies here (cores.lua): 0 for the app to choose.
         cores = Calculatro.cores(),
+        -- The "Check for updates" setting: whether the app may ask GitHub for the latest release.
+        update_check = Calculatro.settings.update_check,
     }
 end
