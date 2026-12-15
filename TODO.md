@@ -524,9 +524,12 @@ Repo settings and public-facing files, checked with `gh api` on 2026-12-11.
     `id-token: write` and `attestations: write`).
   - Done (2026-12-14): the draft's notes start with the zip's SHA-256 and a `Get-FileHash` line to check it,
     before the generated notes. Keep them when writing 1.0.0's by hand (I13).
-- [ ] **C10** **[low] (seen)** The fuzz tests never run in CI
+- [x] **C10** **[low] (seen)** The fuzz tests never run in CI
   - A weekly scheduled workflow running `pytest -m fuzz` with a random `--fuzz-base` (printed, so a failure
     can be reproduced) would cover new states each week without slowing pull requests.
+  - Done (2026-12-14): `fuzz.yml`, Wednesdays, 10000 seeds from a random base of a million or more (printed as
+    a notice). A failure opens or comments on a "Fuzz tests failed" issue listing each failing seed's command.
+    Run by hand to choose the base and count. Not yet run on GitHub.
 - [x] **C11** **[med] (seen)** Nothing says when the bundled Python has a new release
   - Dependabot can't read `$PythonVersion` in `build_release.ps1`, and the release ships that Python to every
     player. It was 3.14.8 with 3.14.11 out.
