@@ -151,7 +151,7 @@ across runs.
   cores make slow odds and searches finish sooner. Auto uses a quarter of your cores, at most 4, so 1 on a PC
   with fewer than 8 cores; hover over the setting to see what it comes to on yours.
 - **Check for updates** (on by default): when the game starts, and once a day while it runs, the app asks GitHub
-  whether a newer version of Calculatro is out. If one is, the gear has a gold dot until you update, and the
+  whether a newer version of Calculatro is out. If one is, the gear has a red dot until you update, and the
   settings have a button that opens its download page. The request sends nothing about you or your game (GitHub
   sees your IP address, as with any web page). Turn this off and Calculatro never goes online.
 
