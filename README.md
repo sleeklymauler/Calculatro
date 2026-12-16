@@ -1,7 +1,6 @@
-
 # Calculatro
 
-<img width="1280" height="640" alt="B · Pocket Calculator@1x" src="https://github.com/user-attachments/assets/f38edcbf-dfbd-4ccd-a189-71abfaaf7476" />
+<img width="2694" height="1347" alt="calculatro" src="https://github.com/user-attachments/assets/b0cfd402-3f0b-455b-82b5-3d19a8ac0ea9" />
 
 ## Features
 - Calculate the probability of getting a target hand (e.g. two pair, flush, straight, etc.) for a given discard selection.
@@ -70,11 +69,13 @@ nor while a played hand is scored). Press `C` to hide or show it.
 
 Press the `+` beside "CALCULATRO" to open the editor, and Done to go back to the odds.
 
+<img width="426" height="240" alt="calculatro_plus" src="https://github.com/user-attachments/assets/d3a99dca-5320-4215-9313-8a30c1a05c74" />
+
 - **Hands tab:** click a hand to track it, or click it again to stop. A target counts if you could play a hand
   Balatro scores as containing it (a Straight Flush counts as a Straight). With several targets, an "Any target"
   row shows the odds of hitting any of them.
 
-<img width="426" height="240" alt="demo_hands" src="https://github.com/user-attachments/assets/2dd53a4e-fde8-4b8d-845d-c91baa92eab3" />
+<img width="426" height="240" alt="calculatro_hands" src="https://github.com/user-attachments/assets/18136fea-e295-442f-b2a7-1bf84c4e5058" />
 
 - **Cards tab:** build a card count to track: at least, exactly, at most or between two numbers of cards of any
   of a set of ranks (or a preset like Face, Even or Fibonacci), any of a set of suits, and a special: an
@@ -83,7 +84,7 @@ Press the `+` beside "CALCULATRO" to open the editor, and Done to go back to the
   listed under the builder. Hover over one to see its full name and what it means, and press its pencil to load
   it back into the builder and change it (Add becomes Save).
 
-<img width="426" height="240" alt="demo_cards" src="https://github.com/user-attachments/assets/98fa9f63-6a1c-4c38-9843-9a3c12490990" />
+<img width="426" height="240" alt="calculatro_cards" src="https://github.com/user-attachments/assets/69c5292a-d2d6-41b9-b886-0c50cc0f3f5e" />
 
 The `x` on a row stops tracking it. Targets last for the run (they're saved with it), and a new run starts with
 none. The panel holds 3 columns of 6 rows; once it's full, the `+` is greyed out.
@@ -92,6 +93,8 @@ none. The panel holds 3 columns of 6 rows; once it's full, the `+` is greyed out
 
 Select the cards you're thinking of discarding. Each hand row shows two odds: **Keep**, for your hand as it is,
 and **Discard**, after discarding your selection and drawing. Card rows show only the odds after discarding.
+
+<img width="426" height="240" alt="calculatro_odds" src="https://github.com/user-attachments/assets/8e033e6b-408c-48a7-8e9f-b82912062a98" />
 
 - A discard's odds are green when they beat keeping the hand, and red when they're worse.
 - Odds still being worked out for your latest selection are greyed out, and the title row says
@@ -112,6 +115,8 @@ Hover over a marked value to see its range, where it comes from, and whether the
 The app gives up on the exact odds after 30 seconds, or when they'd need more than the memory limit (see
 [Settings](#settings)), and then the approximation stays. A "?" is a value given up on with no approximation; its
 popup says "Too slow". A value without an asterisk is always exact.
+
+<img width="426" height="240" alt="calculatro_approximation" src="https://github.com/user-attachments/assets/6fcb9755-04b1-4306-9af3-eaf1335ba1d5" />
 
 ### Best discard
 
