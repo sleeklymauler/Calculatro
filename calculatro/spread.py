@@ -35,7 +35,8 @@ class _GivenUp(Exception):
 def best_discards(runner: Runner, state: GameState, row: Target | CardQuery, control: Control,
                   limits: Limits = LIMITS) -> search.Search | TooSlow:
     """The best discards for `row`'s target hand or card query, given up as `tasks.search_within` is: after
-    `limits.search`, counted from when a worker starts its first task, or at the memory limit, and then
+    `limits.search`, counted from when a worker starts its first task, sooner once its pace says it can't
+    finish by then (`search.Pace`, with its choices side by side), or at the memory limit, and then
     answered from estimates if it can be. With a runner that has no worker processes (its `width` 1), it's
     one task, `tasks.BestDiscard`. Raises engine.Cancelled once `control` is cancelled.
 
@@ -63,6 +64,8 @@ class _Spread:
         self.highs: list[Fraction] = []
         self.exact: dict[int, Fraction] = {}
         self.out: set[int] = set()
+        self.pace = search.Pace()  # of the choices' tasks
+        self.choices: set[Future] = set()  # those tasks, running or waiting
 
     def run(self) -> search.Search | TooSlow:
         try:
@@ -81,12 +84,15 @@ class _Spread:
         future = self.runner.submit(task, self.control, tasks.SEARCH)
         if self.first is None:
             self.first = future
+        if isinstance(task, tasks.Choice):
+            self.choices.add(future)
         self.flying[future] = what
         future.then(self.done.put)
 
     def drop(self, futures: list[Future]) -> None:
         for future in futures:
             del self.flying[future]
+            self.choices.discard(future)
             future.cancel()
 
     def next(self) -> tuple[object, object]:
@@ -95,10 +101,10 @@ class _Spread:
         while True:
             self.set_deadline()
             wait = 0.05 if self.deadline is None else self.deadline - time.monotonic()
-            if wait <= 0:
+            if wait <= 0 or self.overdue():
                 raise _GivenUp(TIME)
             try:
-                future = self.done.get(timeout=wait)
+                future = self.done.get(timeout=min(wait, tasks.PACE_EVERY))
             except queue.Empty:
                 continue
             if self.deadline is None and self.set_deadline() <= time.monotonic():
@@ -107,6 +113,10 @@ class _Spread:
                 continue  # dropped
             found = future.result()
             what = self.flying.pop(future)
+            if future in self.choices:
+                self.choices.discard(future)
+                if not isinstance(found, TooSlow):
+                    self.pace.done, self.pace.spent = self.pace.done + 1, self.pace.spent + future.seconds
             if not isinstance(found, TooSlow):
                 return what, found
             if found.limit != MEMORY or self.most <= 1:
@@ -114,6 +124,14 @@ class _Spread:
             self.most -= 1
             self.runner.release(self.number)  # what the workers kept for it is what filled the memory
             return what, MEMORY
+
+    def overdue(self) -> bool:
+        """Whether the search's pace says it can't finish by its deadline (`search.Pace.overdue`)."""
+        if self.deadline is None:
+            return False
+        now = time.monotonic()
+        self.pace.running = {f: f.started for f in self.choices if f.started is not None and not f.done()}
+        return self.pace.overdue(now - (self.deadline - self.limits.search), self.limits.search, now, self.most)
 
     def set_deadline(self) -> float:
         """The search's deadline, set once its first task has started (or finished); inf until then."""
@@ -126,6 +144,7 @@ class _Spread:
     def each(self, wanted: dict[object, tasks.Task]) -> dict[object, object]:
         """The results of all of `wanted`'s tasks, `most` side by side."""
         waiting, found = list(wanted), {}
+        self.pace.left = lambda: len(waiting)
         while waiting or self.flying:
             while waiting and len(self.flying) < self.most:
                 what = waiting.pop(0)
@@ -179,6 +198,14 @@ class _Spread:
         known: dict[object, Fraction | None] = {}  # by key; None for one below 1, with 1 found
         sharing: dict[object, list[int]] = {}  # the choices waiting for a key's task
         waiting = sorted(range(len(laid.choices)), key=lambda j: -highs[j])
+
+        def left() -> int:
+            bar = max(floor, best or 0)
+            if bar == 1:
+                return 0  # a miss rules the rest out, and is usually quick to find
+            return len({keys[j] for j in waiting if highs[j] >= bar and lows[j] != highs[j]}
+                       - known.keys() - sharing.keys())
+        self.pace.left = left
 
         def settled(j: int, p: Fraction | None) -> None:
             nonlocal best

@@ -291,7 +291,8 @@ discard and draw only, using `evaluate_discard`.
 each latent one on its own), so it's a handful of evaluations.
 
 A search records what it has found as it goes (`search.Progress`: its choices, their bounds, the exact
-odds found), so one given up on (`Limits.search`, or the memory limit) can still answer, from estimates
+odds found), so one given up on (`Limits.search`, sooner once its pace says it can't finish by then
+(`search.Pace`), or the memory limit) can still answer, from estimates
 (`search.estimated_best`, in about `Limits.search_estimate`, 5 s). The choices that could still be
 best are those whose upper bound reaches the highest lower bound or exact odds found. Each is
 estimated as a value is ([Approximations](#approximations), kept within its bounds), in rounds that

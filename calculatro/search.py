@@ -113,6 +113,7 @@ class Progress:
         self.out: set[int] = set()
         self.estimate: Estimator | None = None
         self.shared: Callable[[list[list[int]]], SharedDeals] | None = None
+        self.pace = Pace()
 
     def start(self, state: GameState, groups: list[list[int]], forced: int | None,
               choices: list[tuple[int, ...] | None], estimate: Estimator,
@@ -121,6 +122,52 @@ class Progress:
         self.discards = [_representative(groups, counts, forced) for counts in choices]
         self.lows, self.highs = [Fraction(0)] * len(choices), [Fraction(1)] * len(choices)
         self.estimate, self.shared = estimate, shared
+
+
+PACE_FROM = 3.0  # seconds into a search before its pace is judged (Pace.overdue)
+PACE_SLACK = 1.5  # a search is given up early once it would take this many times its time limit
+
+
+class Pace:
+    """How fast a search's odds are being worked out, so that one that clearly can't finish within its time
+    limit is given up early (`overdue`), and answers from estimates at once instead of after the limit.
+
+    The search fills it in as it goes: how many of its engine calls have finished (`done`) and the seconds
+    they took (`spent`), when each one running now started (`running`, by monotonic time), and how many are
+    still to come in the step it's on (`left`). That count can be too high, by choices a bound found later
+    would rule out, and too low, by the steps after (for several hands, their union's odds). Over every
+    benchmark search that finishes, assuming three times as many left still gives none up."""
+
+    def __init__(self) -> None:
+        self.done = 0
+        self.spent = 0.0
+        self.running: dict[object, float] = {}
+        self.left: Callable[[], int] = lambda: 0
+
+    def overdue(self, elapsed: float, limit: float, now: float, width: int = 1) -> bool:
+        """Whether the search, `elapsed` seconds in, would take more than PACE_SLACK times its time limit
+        (`limit`) at its pace so far, with `width` of its calls side by side. Each call running counts as
+        if it finished now, so one that never finishes is enough. Not before PACE_FROM seconds, so that a
+        few calls can't decide it."""
+        if elapsed < PACE_FROM:
+            return False
+        running = [now - started for started in self.running.values()]
+        calls = self.done + len(running)
+        if not calls:
+            return False
+        each = (self.spent + sum(running)) / calls
+        return elapsed + self.left() * each / max(1, width) > PACE_SLACK * limit
+
+    def timing(self, call: Callable[[], Fraction]) -> Fraction:
+        """`call()`, counted as one of the search's calls."""
+        token = object()
+        self.running[token] = started = monotonic()
+        try:
+            found = call()
+        finally:
+            del self.running[token]
+        self.done, self.spent = self.done + 1, self.spent + monotonic() - started
+        return found
 
 
 def best_discards(state: GameState, target: Target, cancel: CancelFlag | None = None,
@@ -148,16 +195,30 @@ def best_discards(state: GameState, target: Target, cancel: CancelFlag | None = 
     relabelled: dict[Target, list[Callable[[list[int]], object]]] = {}
     known: dict[tuple[Target, object], Fraction] = {}
 
-    def odds(goal: Target, discard: list[int]) -> Fraction:
-        if goal not in relabelled:
-            relabelled[goal] = [_relabelled(state, goal, rules, cancel) for rules in rule_sets]
-        key = goal, tuple(k(discard) for k in relabelled[goal])
+    keys: dict[tuple[Target, int], tuple] = {}
+
+    def key_of(goal: Target, j: int) -> tuple:
+        """Choice j's key for `goal`: choices with the same one have the same odds of it."""
+        key = keys.get((goal, j))
+        if key is None:
+            if goal not in relabelled:
+                relabelled[goal] = [_relabelled(state, goal, rules, cancel) for rules in rule_sets]
+            key = keys[goal, j] = goal, tuple(k(discards[j]) for k in relabelled[goal])
+        return key
+
+    def odds(goal: Target, j: int) -> Fraction:
+        key = key_of(goal, j)
         p = known.get(key)
         if p is None:
             if cancel is not None and cancel.is_set():
                 raise Cancelled
-            p = known[key] = evaluate_discard(state, goal, discard, cancel, reuse, session).probability
+            p = known[key] = pace.timing(
+                lambda: evaluate_discard(state, goal, discards[j], cancel, reuse, session).probability)
         return p
+
+    def left(goal: Target, js: list[int]) -> int:
+        """How many of choices `js` odds of `goal` are still to work out (Pace.left)."""
+        return len({key_of(goal, j) for j in js} - known.keys())
 
     choices: list[tuple[int, ...] | None] = [None]  # keeping the hand
     if budget >= 0:
@@ -165,7 +226,7 @@ def best_discards(state: GameState, target: Target, cancel: CancelFlag | None = 
     progress = progress or Progress()
     progress.start(state, groups, forced, choices, _estimator(state, target, session),
                    _sharer(state, target, session))
-    discards = progress.discards
+    discards, pace = progress.discards, progress.pace
     # The odds of any of several hands are at least each one's and at most
     # their sum (or 1), and each hand alone is much quicker to work out than
     # all together. Taking the discards by that upper bound, highest first,
@@ -173,15 +234,28 @@ def best_discards(state: GameState, target: Target, cancel: CancelFlag | None = 
     # even those whose bounds meet.
     lows, highs = progress.lows, progress.highs
     if len(target.hands) > 1:
-        for j, discard in enumerate(discards):
-            each = [odds(get_target(h), discard) for h in target.hands]
+        hands = [get_target(h) for h in target.hands]
+        at = 0
+        pace.left = lambda: sum(left(goal, list(range(at + 1, len(discards)))) for goal in hands)
+        for j in range(len(discards)):
+            at = j
+            each = [odds(goal, j) for goal in hands]
             lows[j], highs[j] = max(each), min(Fraction(1), sum(each, Fraction(0)))
     floor = max(lows)
 
     rng = Random(0)  # only decides how quickly a miss is found, never the result
     best: Fraction | None = None
     winners: list[tuple[int, ...] | None] = []
-    for j in sorted(range(len(choices)), key=lambda j: -highs[j]):
+    order = sorted(range(len(choices)), key=lambda j: -highs[j])
+
+    def still() -> int:
+        bar = max(floor, best or 0)
+        if bar == 1:
+            return 0  # a miss rules the rest out, and is usually quick to find
+        return left(target, [j for j in order[at + 1:] if highs[j] >= bar and lows[j] != highs[j]])
+    pace.left = still
+    for i, j in enumerate(order):
+        at = i  # for `still`
         if cancel is not None and cancel.is_set():
             raise Cancelled
         if highs[j] < max(floor, best or 0):
@@ -193,7 +267,7 @@ def best_discards(state: GameState, target: Target, cancel: CancelFlag | None = 
             progress.out.add(j)
             continue  # below 1, so it can't tie, and how far below doesn't matter
         else:
-            p = odds(target, discards[j])
+            p = odds(target, j)
         progress.exact[j] = p
         if best is None or p > best:
             best, winners = p, [choices[j]]

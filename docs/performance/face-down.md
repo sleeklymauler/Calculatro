@@ -92,6 +92,22 @@ unchanged: their time is in the search itself, or under The Mark in building its
 each deal. Keeping `_layout`'s table of which requirements each class counts towards, the same for every
 deal, gained next to nothing: the cost is spread over many small steps.
 
+### A search that can't finish gives up sooner
+
+2026-12-17. The House's first hand sorted by rank, and after its first discard, for Straight or Straight
+Flush: in 120 s the search had worked out 1-17 of its 219 discards. It ran to the search's limit (30 s), or
+to the memory limit (2 GB in 8-12 s; they grow to 4-11.5 GB), before answering from estimates.
+
+- **Given up by its pace** (`search.Pace`; see
+  [best-discard.md](best-discard.md#whats-still-slow)). They now answer from estimates in 4.4-8.3 s on one
+  core, and 5.1-8.5 s with four worker processes.
+- **The walk checks `cancel` as it goes** (`posterior._walked`). It checked once for each layer of states a
+  card was put into, and for a Straight Flush a layer can hold millions: up to 4.9 s without checking, so a
+  search went on 8.5 s past its limit (more with the garbage collector running). It now checks every 20,000
+  states, and so do the loops closing a symbol and building the branches. Unwinding still takes a moment:
+  freeing what the walk built (5.8 s for 11.5 GB, under a second at the default memory limit).
+  `test_cancel_is_checked_often_in_the_walk_of_a_straight` covers it.
+
 ## What's still slow
 
 The cases still slow after those optimizations, in rough order. They're why the panel shows an
@@ -105,9 +121,10 @@ in about a second.
    to evaluate. Flush, Pair, Full House and the like are quick (above).
 2. **Best discard on The House's first hand** (all 8 face down, sorted), and **after its first discard**
    (the `HOUSE_EARLIER` hand), for Straight and Straight Flush: many of their discards are case 1. Over 5
-   minutes after the first discard. Once given up on, they're answered from estimates of every discard from the
-   same deals (`engine.SharedDeals`). Not built: working the choices out in order of a quick estimate, and
-   answering from estimates sooner (ideas 4 and 5 of the plan above).
+   minutes after the first discard. They're given up after about 3 s, once their pace says they can't finish
+   ([below](#a-search-that-cant-finish-gives-up-sooner)), and answered from estimates of every discard from
+   the same deals (`engine.SharedDeals`). Not built: working the choices out in order of a quick estimate
+   (idea 4 of the plan above).
 3. **Sorts the walk doesn't take**: two modes (sorted both ways), cards alike in print (copies, Stones),
    and some latent cards unmarked under The Mark with marked cards in no sort. Those go the general way
    (`posterior.summed`), as before.
