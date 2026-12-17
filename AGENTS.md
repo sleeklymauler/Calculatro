@@ -34,6 +34,7 @@ syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bas
 - Run by hand: `uv run calculatro watch` (normally the mod starts the app with the game).
 - Debug a state: `uv run calculatro odds [FILE] [--search ROW]` prints a state file's odds as
   text (the game's by default, or a bug report's `state.json`).
+- Set the version: `uv run python scripts/bump_version.py 1.2.3` (all four files that have it, then `uv lock`).
 - Build a release: `powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1`.
 
 No runtime dependencies; `pytest`, `pytest-xdist`, `lupa`, `ruff` and `ty` are dev-only.

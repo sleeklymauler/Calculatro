@@ -7,6 +7,7 @@
 # Runs on Windows PowerShell 5.1 and PowerShell 7. -Tag (e.g. v0.1.0, as the
 # release workflow passes) must match the version, which must be the same in
 # pyproject.toml, the mod's lovely.toml and Calculatro.json, and calculatro\__init__.py.
+# scripts\bump_version.py sets them all.
 param(
     [string]$Tag
 )

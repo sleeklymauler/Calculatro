@@ -368,7 +368,9 @@ slowing pull requests. If a seed fails, it opens a "Fuzz tests failed" issue wit
 seed again, or comments on the one already open. Run it by hand to choose the base or the number of seeds.
 
 The versions in `pyproject.toml`, `lovely.toml`, `Calculatro.json` and `calculatro/__init__.py` must
-match (and `-Tag`, if given). Pushing a `v*` tag runs `.github/workflows/release.yml`: lint, type check, tests, build, and a draft
+match (and `-Tag`, if given). Each is read by a different program (packaging, Lovely, Steamodded's mod list,
+the app), so there's no one file for them; `uv run python scripts/bump_version.py <version>` sets all four
+and runs `uv lock` (`tests/test_bump_version.py`). Pushing a `v*` tag runs `.github/workflows/release.yml`: lint, type check, tests, build, and a draft
 GitHub release with the zip, its notes starting with the zip's SHA-256. The release is made in a job of its own, the
 only one with write access. Running the workflow by hand (`workflow_dispatch`) is a dry run: the same checks and
 build without the tag check, the zip kept as the run's artifact and nothing released. CI doesn't run the build
