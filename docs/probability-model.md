@@ -178,9 +178,11 @@ the cards around it, and says what's left to draw. When the mod trusts the hand'
   Shortcut with Straight Flush or "any". The House's hand after its first discard, kept or with earlier
   sorts, takes under a second, and so does any discard of its first hand for Flush, Pair or Full House
   (walked, above): its best-discard search takes about 1 s for Full House or Pair, and 7 s for Flush.
-  Straight and Straight Flush, which no relabelling helps, take minutes. What's still slow is listed in
+  Straight and Straight Flush, which no relabelling helps, take minutes: their best-discard search is
+  given up by its pace after about 3 s and answers from estimates. What's still slow is listed in
   [performance/face-down.md](performance/face-down.md#whats-still-slow). It can
-  always be cancelled (`check()` in `summed`, each branch in `_averaged`, and the engine's own checks).
+  always be cancelled (`check()` in `summed`, every `WALK_BATCH` states in `_walked`, each branch in
+  `_averaged`, and the engine's own checks).
   Benchmarks are the "sorted" scenarios in `tests/perf/scenarios.py`.
 - **Tests.** `tests/test_posterior.py` checks the posterior and the odds against dealing every way
   (`tests/state_oracle.py`): every deal of the unseen cards, every order of the tie-breakers, sorted by
