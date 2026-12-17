@@ -197,7 +197,7 @@ DEAL_SLOW = 0.005  # the fewest seconds SharedDeals gives a deal's exact odds
 
 class SharedDeals:
     """Estimates of many discards' odds from the same deals of the face-down cards the hand's sorts tell
-    about (docs/plans/house-search.md, idea 3): each deal drawn is scored for every discard asked about, and
+    about (docs/performance/best-discard.md): each deal drawn is scored for every discard asked about, and
     a deal's exact odds for a discard are kept by what they depend on (evidence._shared_key), so discards and
     deals alike in what's kept and gone share one evaluation. A discard's estimate is as _estimate's, from
     the deals drawn while it was asked about, but each costs far less than its own would, and since the

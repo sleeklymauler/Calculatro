@@ -107,7 +107,7 @@ Two halves connected by two JSON files in `%AppData%\Balatro\calculatro_data` (w
 
 - Fixtures shared between test modules are in `tests/conftest.py`; shared helpers are plain modules
   beside it (`mocked_game`, `panel_driver`, `hand_driver`, `poker`, `search_oracle`, `state_oracle`,
-  `rounds`, `fakes`). Never import from a `test_*` module.
+  `game_order`, `rounds`, `slow_cases`, `pool_tasks`, `fakes`). Never import from a `test_*` module.
 - A test that checks an estimate's values takes the `fake_clock` fixture: estimates stop at a deadline, so by
   the real clock a busy machine gets other (seeded) samples.
 - `tests/mocked_game.py` loads the real mod into `lupa` from the modules `lovely.toml` lists, as Lovely

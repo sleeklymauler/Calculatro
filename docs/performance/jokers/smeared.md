@@ -52,7 +52,7 @@ suits, so nothing else changes.
 Each position recomputed the parts of every pattern joining at its class:
 about 23 calls to `join` per position, 22% of the profile. Those parts follow
 from the deferred counts, capped the way the memo key caps them, so they are
-cached by `(class, todo, free, deferred counts)`. This had been tried before
+cached by `(class, draws left, todo, free, deferred counts)`. This had been tried before
 with no measurable gain, but with Four
 Fingers + Shortcut many patterns join at each rank. It made every slow
 scenario 1.2–1.5× faster, with or without Smeared (the wild deck's The House

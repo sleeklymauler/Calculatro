@@ -39,7 +39,7 @@ an estimate after 7.4 s, where it took 91 s for every row to show anything.
 
 ### The House sorted: one walk and shared branches
 
-From [the plan](../plans/house-search.md) (2026-11-28). On The House's first hand sorted by rank, every
+From the plan, now removed (`git show 0110dac^:docs/plans/house-search.md`, 2026-11-28). On The House's first hand sorted by rank, every
 discard but keeping all or none needs its exact odds, and each took seconds: most of it `summed`, which
 stepped through each state and each card that could come next, and the rest evaluating its branches, again
 for every discard.
@@ -71,8 +71,9 @@ in about a second.
    to evaluate. Flush, Pair, Full House and the like are quick (above).
 2. **Best discard on The House's first hand** (all 8 face down, sorted), and **after its first discard**
    (the `HOUSE_EARLIER` hand), for Straight and Straight Flush: many of their discards are case 1. Over 5
-   minutes after the first discard. Ideas for them (estimates of every discard from the same deals) are in
-   [the plan](../plans/house-search.md).
+   minutes after the first discard. Once given up on, they're answered from estimates of every discard from the
+   same deals (`engine.SharedDeals`). Not built: working the choices out in order of a quick estimate, and
+   answering from estimates sooner (ideas 4 and 5 of the plan above).
 3. **Sorts the walk doesn't take**: two modes (sorted both ways), cards alike in print (copies, Stones),
    and some latent cards unmarked under The Mark with marked cards in no sort. Those go the general way
    (`posterior.summed`), as before.

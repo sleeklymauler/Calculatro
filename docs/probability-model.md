@@ -28,7 +28,7 @@ re-assessed.
 
 Targets with patterns of several suits are split by suit with inclusion-exclusion (`_union_by_suit`),
 so each search tracks one or two suits instead of all four. This is skipped when an unseen card is
-Wild, which links the suits again. Terms that are the same up to relabelling suits (same ranks kept
+Wild, which links the suits again, and with Smeared Joker, whose two colours are quicker in one search. Terms that are the same up to relabelling suits (same ranks kept
 and unseen, e.g. a fresh deck in The House) are computed once. See the module docstring too.
 
 ### How a pattern is stated
@@ -139,7 +139,7 @@ the cards around it, and says what's left to draw. When the mod trusts the hand'
   deck size, hand size and indices don't change). Deals that turn up as many cards of each class, kept
   or gone (discarded now or before; nothing of those if nothing is drawn), and forced or not, give the
   same odds, so `summed` makes them one branch and they share one evaluation (`engine.evidence._averaged`,
-  `_labels`, `_rule_classes`). A card's class there is what the target can tell of it, under every rule
+  `_labels`, `engine.discarding._rule_classes`). A card's class there is what the target can tell of it, under every rule
   set the final hand may be judged under (`_counts_towards`: which requirements of the patterns it counts
   towards, as in `search._groups`; the class itself under Cerulean Bell), or for a card query whether it
   matches, and with marked cards its face status. So for Pair, deals that differ only in suits share one
@@ -154,17 +154,17 @@ the cards around it, and says what's left to draw. When the mod trusts the hand'
   a of a window's w cards holds its r in C(a, r) ways; gone, it misses them in C(w - a, r). A window
   whose cards meet different fates, side by side in a sort, is split by the cards at the edges of its
   blocks (`engine.evidence._split`): given those, each block's other cards are a window of the cards between. Not
-  with marked cards, The Hook, Cerulean Bell or DNA's copies of a face-down card, which branch as above, nor
+  with marked cards, The Hook, Cerulean Bell or a lone card DNA copies (face up or down), which branch as above, nor
   when `summed` walks the deals with a symmetry, which leaves fewer branches than the ways to split.
 - **No evidence needed.** A single sort with no face-up card (The House's first hand) only says which
   of its cards is higher, not what they are. So while they all meet the same fate (all kept, or all
   gone: thrown away now or discarded face down before), the odds are today's exactly
   (`_says_nothing_here`), unless only some of them are marked: then which are higher says which can
-  be face cards. A discard that splits them throws away the higher or the lower cards: it's
+  be face cards; or Cerulean Bell forces one of them. A discard that splits them throws away the higher or the lower cards: it's
   split as a window (above), or its deals summed. So is keeping the rest after some were discarded, and
   DNA copying one is branched on.
 - **Evidence set aside.** If no deal fits the sorts (a card changed while face down, say), the odds are
-  today's, and it's logged once on stderr (`engine.posterior`). The search then treats the face-down
+  today's, and it's logged once on stderr (`engine.usable`). The search then treats the face-down
   cards as interchangeable again (`with_usable_evidence`).
 - **DNA.** With 2 or more copies of a face-down card played alone, they're the same unknown card, not
   that many separate unseen ones: it's branched on too, with no evidence (`_posterior_for`).
@@ -172,14 +172,14 @@ the cards around it, and says what's left to draw. When the mod trusts the hand'
   doesn't allow, so the mod sends no sorts then. Changing a face-down card's rank mid-round can leave a
   marked card that isn't a face card any more. That isn't modelled. Selling or gaining Pareidolia is: a
   card is marked or not by the rule when it was drawn ([blinds.md](blinds.md#face-down-cards-blindstay_flipped)).
-- **Speed.** Measured as the sorts were added ([performance/face-down.md](performance/face-down.md#measured)). One or two
+- **Speed.** Measured as the sorts were added ([performance/face-down.md](performance/face-down.md#what-made-it-fast)). One or two
   face-down cards in sorts take milliseconds for a single target, or 0.3-2.2 s for Four Fingers + Shortcut
   with Straight Flush or "any", and the best-discard search 0.06-0.8 s, or 1.4-20 s for Four Fingers +
   Shortcut with Straight Flush or "any". The House's hand after its first discard, kept or with earlier
   sorts, takes under a second, and so does any discard of its first hand for Flush, Pair or Full House
   (walked, above): its best-discard search takes about 1 s for Full House or Pair, and 9 s for Flush.
   Straight and Straight Flush, which no relabelling helps, take minutes. What's still slow is listed in
-[performance/face-down.md](performance/face-down.md#whats-still-slow). It can
+  [performance/face-down.md](performance/face-down.md#whats-still-slow). It can
   always be cancelled (`check()` in `summed`, each branch in `_averaged`, and the engine's own checks).
   Benchmarks are the "sorted" scenarios in `tests/perf/scenarios.py`.
 - **Tests.** `tests/test_posterior.py` checks the posterior and the odds against dealing every way

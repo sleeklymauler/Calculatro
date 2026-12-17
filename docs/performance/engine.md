@@ -268,9 +268,9 @@ collector is process-wide, and a cancelled search can still be unwinding
 in the background worker when the next one starts. So running searches
 are counted under a lock, and the last one to finish restores the
 collector's previous state. `ways` refers to itself through its closure, so
-each search's frame is a reference cycle; `_favourable` clears its memo and
-part tables on the way out so that the cycle holds little until the
-collector runs again.
+each search's frame is a reference cycle; `_search` deletes `ways` on the way
+out, which breaks the cycle, so everything is freed as soon as the search
+returns.
 
 ## Splitting by suit
 
@@ -317,15 +317,16 @@ fine, because their contribution is already fixed.
 
 ## Pruning targets before the search
 
-`combine()` drops patterns that imply another pattern in the same OR
-(`_minimal`). Requirements are separate counts, so pattern a implies
+`Target.patterns` drops patterns that imply another pattern in the same OR
+(`hands._patterns`, `_minimal`). Requirements are separate counts, so pattern a implies
 pattern b when, for every requirement of b, a guarantees enough cards in its
 keys. For each
 requirement of b, `_at_least` sums a's requirements that lie within its keys
 and share no class. This lets Flush absorb every Four Fingers flush hand: 4
 suited cards of any shape make a Four Fingers Flush. Among equivalent
 patterns the first is kept. Results are cached per (hands, rules), so this
-cost is paid once per process.
+cost is paid once, until `run_watch` empties the caches because the rule jokers
+held changed.
 
 That once still matters: it's paid when a target is first tracked or a joker
 changes the rules, and with Four Fingers and Shortcut the flush-type hands
@@ -445,7 +446,7 @@ Recorded so they aren't retried blindly:
 
 1. Write its patterns so that little has to be remembered between ranks
    (see above), and check them against the brute-force evaluator in
-   `tests/test_engine.py`.
+   `tests/poker.py`.
 2. Add scenarios to `tests/perf/scenarios.py` (a new `JOKERS` entry is
    usually enough) and run the benchmark (see [README.md](README.md)).
 3. If something is slow, count memo entries per class index to see where

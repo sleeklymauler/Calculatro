@@ -71,7 +71,7 @@ of another rank". (1) is then the case where that suited card has the
 completing rank, so it's no longer a pattern of its own. See
 [shortcut.md](shortcut.md).
 
-A side effect: the implication check that `combine()` uses to prune patterns
+A side effect: the implication check that prunes patterns (`hands._patterns`)
 had to learn that several single-rank requirements add up. Otherwise
 "Flush + Straight Flush" stopped collapsing to Flush and got slow. See
 "Pruning targets" in [../engine.md](../engine.md).

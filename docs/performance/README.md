@@ -23,7 +23,7 @@ still slow, and how to measure it.
 
 Slow calculations never freeze the app: `__main__.run_watch` computes odds
 in a background `worker.Job`, a new game state cancels it, and anything
-slower than ~0.25 s shows "Calculating odds..." first. The goal here is to
+slower than ~0.3 s shows "Calculating..." first. The goal here is to
 keep that text rare, not to remove it. A row's odds are only calculated once
 per selection while the hand, deck, jokers and blind stay the same (`known`
 in [architecture.md](../architecture.md#the-app)), so the benchmarks' timings
@@ -184,11 +184,16 @@ machine:
 
 Check the older commit out next to the repo and put it first on
 `PYTHONPATH`. The runner prints an `Engine:` line, so you can confirm which
-code it imported. The scenarios only use APIs that existed before the Four
-Fingers work (commit `7d2af71`).
+code it imported. The benchmark and its scenarios import modules the oldest
+versions don't have (`spread`, `tasks`, `pool`), so this works back to
+`32e96f5` (2026-11-16). To time an older version, run its own `tests/perf`.
+
+A module the older checkout lacks is silently loaded from the current repo
+instead, through the editable install, and the `Engine:` line doesn't show it.
+So check that the older version has every module the calculation uses.
 
 ```
-git worktree add --detach ..\calculatro-before 7d2af71
+git worktree add --detach ..\calculatro-before 32e96f5
 $env:PYTHONPATH = "..\calculatro-before"
 uv run python tests\perf\benchmark.py --save before.json
 Remove-Item Env:PYTHONPATH
@@ -198,9 +203,10 @@ git worktree remove ..\calculatro-before
 
 ## Adding a joker
 
-1. Add a `JOKERS` entry in `tests/perf/scenarios.py`. Every scenario then
-   also runs with it; add scenarios if the joker matters in situations not
-   covered yet.
+1. Add a `JOKERS` entry in `tests/perf/scenarios.py`. The main odds
+   scenarios then also run with it. The sorted, Serpent, Hook, Crimson Heart
+   and best-discard ones name their own jokers: add it there, or add
+   scenarios, if it matters in those or in situations not covered yet.
 2. Run the benchmark. For slow scenarios, see "When adding a joker rule" in
    [engine.md](engine.md).
 3. Write up anything that needed work in `jokers/<joker-name>.md`, using

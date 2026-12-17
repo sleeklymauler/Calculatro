@@ -102,22 +102,6 @@ dataclasses → `engine/` computes exact odds → `report.py` collects them into
 `overlay.py` turns it into the mod's payload, and `__main__.run_watch` writes that to the odds file.
 `text.py` formats the state, a `Report` and a search as text, for `calculatro odds` only.
 
-### Checking for a new release
-
-The app's only network access is the "Check for updates" setting ([panel.md](panel.md#settings), on by
-default). While the latest snapshot has it on (`update_check`), `release.UpdateCheck` asks GitHub's API for
-the repo's latest release (`release.fetch_latest`: one GET of `/repos/<repo>/releases/latest`, which leaves
-out drafts and prereleases, with `User-Agent: Calculatro/<version>` and nothing else), in a thread of its own
-with a 10 s timeout, so the odds never wait on it. It asks when it first sees the setting on, then every 24 h
-while the app runs, or an hour after a check that failed (logged once for each kind of error: it's usually
-being offline). Nothing is kept on disk, so each launch of the game asks once.
-
-A release whose tag (`v1.2.3`) is a later version than the app's own (`__version__`, which
-`test_versions_match` keeps equal to the mod's) goes on every payload as `update` (`Outbox`), until a state
-has the setting off; then it's off that state's first payload. So the gear's dot stays until the player runs
-the updated app, which has nothing newer. The tests never reach GitHub: `conftest.py`'s `no_release_check`
-makes `fetch_latest` fail, and the check's tests give it a `fetch` of their own.
-
 The engine is a package of four modules, each importing only those before it. The rest of the app
 imports from `engine` itself, which re-exports what it uses (`engine/__init__.py`):
 
@@ -134,7 +118,8 @@ imports from `engine` itself, which re-exports what it uses (`engine/__init__.py
 - **Jobs.** `__main__.run_watch` runs the odds in a `worker.Job` (daemon thread). Each new state
   cancels the running job (the engine checks the `cancel` Event and raises `engine.Cancelled`).
   Keep new slow code paths cancellable. Best-discard searches run in a second job, cancelled only
-  when `search_basis` changes ([panel.md](panel.md#best-discard-button)). The loop itself is short:
+  when `search_basis` or the row's target changes, or another search is asked for
+  ([panel.md](panel.md#the-apps-side)). The loop itself is short:
   each side is a class of its own in `__main__`, `OddsJobs` for the odds and `SearchJobs` for the
   searches, with `Outbox` delivering their payloads to the panel (and resending them) and `Failures`
   logging what failed.
@@ -203,7 +188,8 @@ imports from `engine` itself, which re-exports what it uses (`engine/__init__.py
   positions, and `row_key`: a query's text, not the query, since two parses of one may not be equal. There's no size limit:
   one hand has only so many selections, and everything goes at the next discard.
 - **The engine's caches.** The hands' patterns, and what the engine works out from them, are kept in
-  functools caches with no size limit. What they hold is small, but it's built in the middle of a calculation,
+  functools caches, with no size limit but for one (`counting._target_test`, the latest 256), and suit and rank
+  relabellings in a plain dict (`hands.relabelling`). What they hold is small, but it's built in the middle of a calculation,
   and keeps the memory of that calculation's temporary objects from going back to Windows (about 200 MB after
   every benchmark scenario once), which the memory limit counts. So `run_watch` empties them
   (`engine.clear_caches`) whenever the rule jokers held change (`rule_jokers`: Four Fingers, Shortcut, Smeared,
@@ -227,6 +213,22 @@ imports from `engine` itself, which re-exports what it uses (`engine/__init__.py
 - **Settled hands only.** Odds are only calculated while the hand is `settled` (`SELECTING_HAND`, or
   no state given). While cards are dealt, a played hand scores or a pack is open, the hand changes
   card by card, so the app only answers `pending` and the panel keeps the last odds greyed.
+
+### Checking for a new release
+
+The app's only network access is the "Check for updates" setting ([panel.md](panel.md#settings), on by
+default). While the latest snapshot has it on (`update_check`), `release.UpdateCheck` asks GitHub's API for
+the repo's latest release (`release.fetch_latest`: one GET of `/repos/<repo>/releases/latest`, which leaves
+out drafts and prereleases, with `User-Agent: Calculatro/<version>` and nothing about the player or their game), in a thread of its own
+with a 10 s timeout, so the odds never wait on it. It asks when it first sees the setting on, then every 24 h
+while the app runs, or an hour after a check that failed (logged once for each kind of error: it's usually
+being offline). Nothing is kept on disk, so each launch of the game asks once.
+
+A release whose tag (`v1.2.3`) is a later version than the app's own (`__version__`, which
+`test_versions_match` keeps equal to the mod's) goes on every payload as `update` (`Outbox`), until a state
+has the setting off; then it's off that state's first payload. So the gear's dot stays until the player runs
+the updated app, which has nothing newer. The tests never reach GitHub: `conftest.py`'s `no_release_check`
+makes `fetch_latest` fail, and the check's tests give it a `fetch` of their own.
 
 ### Worker processes
 
@@ -252,7 +254,9 @@ odds file. With 1, there are no workers and the app is as described above (`pool
   traceback (`pool.TaskFailed`, which `Failures` logs once), and what's printed to stderr goes to the
   app, which logs each line once whichever worker says it.
 - **Order.** A free worker takes the waiting task that comes first by priority, then by age
-  (`tasks.QUICK` and the rest): quick tries, estimates, searches, exact tries. It goes to the worker that
+  (`tasks.QUICK` and the rest): quick tries, estimates, searches, exact tries. Once the
+  quick tries that ran out have taken `Limits.quick_pass` for each worker, estimates go before the quick tries
+  still waiting (`tasks.OVERDUE`). A task goes to the worker that
   last ran a task for the same row if that one is free, since its patterns are cached there.
 - **A report's values side by side.** With workers, `build_report` gives out every quick try at once,
   estimates each value found slow as workers come free, and starts the exact tries when those are done
@@ -323,7 +327,8 @@ installed mod's `launch.txt` (skip with `-NoAutoStart`).
 - **Mod errors.** Mod errors (`guard`, once each) also go to `calculatro.log`, with the home folder as
   `~` (`Calculatro.log_error`).
 - **The pool check.** For each new snapshot while selecting, `Calculatro.check_unseen` compares `unseen`
-  with View Deck's rule (of `G.playing_cards`, those in the deck or marked `wheel_flipped`). A mismatch is
+  with View Deck's rule (of `G.playing_cards`, those in the deck or marked `wheel_flipped`), and a hand card that's face down without
+  the mark, as a Tarot can leave one. A mismatch is
   logged once a session, as counts only, since players post the log. It's there because the tests only know
   the game through its mock. Look for `the unseen pool doesn't match` after trying a change in game.
 
@@ -336,6 +341,7 @@ panel's target editor.
 `uv run calculatro odds [FILE]` reads a state file once (the game's by default) and
 prints the state, the odds of what it tracks and, with `--search ROW` or if the state asks for one, the
 best discard, worked out with the same limits as in game (`__main__.print_odds`, formatted by `text.py`).
+It works in one process, whatever the state's "Cores used" setting, or in N worker processes with `--cores N`.
 It writes no odds file, so it runs beside the game's app. A player's `state.json` from a bug report
 (the template asks for it) reproduces their panel this way.
 
@@ -360,7 +366,7 @@ slowing pull requests. If a seed fails, it opens a "Fuzz tests failed" issue wit
 seed again, or comments on the one already open. Run it by hand to choose the base or the number of seeds.
 
 The versions in `pyproject.toml`, `lovely.toml`, `Calculatro.json` and `calculatro/__init__.py` must
-match (and `-Tag`, if given). Pushing a `v*` tag runs `.github/workflows/release.yml`: lint, tests, build, and a draft
+match (and `-Tag`, if given). Pushing a `v*` tag runs `.github/workflows/release.yml`: lint, type check, tests, build, and a draft
 GitHub release with the zip, its notes starting with the zip's SHA-256. The release is made in a job of its own, the
 only one with write access. Running the workflow by hand (`workflow_dispatch`) is a dry run: the same checks and
 build without the tag check, the zip kept as the run's artifact and nothing released. CI doesn't run the build

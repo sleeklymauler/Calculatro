@@ -60,7 +60,8 @@ end
 
 -- The panel collides (can_collide) for its buttons. They need a box that
 -- isn't replaced while they're used, so it's only rebuilt when what it shows
--- changes, and the editor and settings only by their own buttons.
+-- changes, the editor only by its own buttons, and the settings by theirs or
+-- when a newer release is found or goes away.
 local function build_panel(definition)
     local panel = UIBox{
         definition = definition,
@@ -219,7 +220,7 @@ function Calculatro.refresh_panel()
              or (Calculatro.settings_open and Calculatro.settings_model())
              or Calculatro.panel_model()
     end
-    local page = model and (model.editor or model.settings)  -- rebuilt only by its own buttons
+    local page = model and (model.editor or model.settings)  -- rebuilt by its own buttons (settings also by a newer release)
     local key = model and encode(model)
     local panel = Calculatro.panel
     if panel and panel.REMOVED then panel = nil end  -- the game removes it with the run

@@ -27,8 +27,8 @@ Calculatro has two halves, connected by two JSON files in `%AppData%\Balatro\cal
 
 The detailed developer reference is in `docs/`: [architecture.md](docs/architecture.md) (both halves and the contract
 between them), [panel.md](docs/panel.md), [probability-model.md](docs/probability-model.md),
-[jokers.md](docs/jokers.md) and [blinds.md](docs/blinds.md) (the game's rules, from its code) and
-[performance](docs/performance/README.md).
+[jokers.md](docs/jokers.md) and [blinds.md](docs/blinds.md) (the game's rules, from its code),
+[performance](docs/performance/README.md) and [porting.md](docs/porting.md) (a draft on supporting macOS and Linux).
 
 If you use a coding agent, [AGENTS.md](AGENTS.md) is its short guide: the commands, the rules that must not break and
 which page to read for what. Most agents read it on their own. `CLAUDE.md` and `GEMINI.md` only import it, for the
@@ -138,9 +138,9 @@ The other optional rules stay off. With all of them on (ty 1.4, December 2026), 
 
 | Rule | Found | Why it's off |
 |---|---|---|
-| `missing-type-argument` | 160 | Mostly bare `tuple` and `dict` as memo and cache keys, whose full types would be long and catch little: the keys are built in one place and only compared. Write the type arguments where they help (`Future[T]`, whose `result()` they type). |
+| `missing-type-argument` | 161 | Mostly bare `tuple` and `dict` as memo and cache keys, whose full types would be long and catch little: the keys are built in one place and only compared. Write the type arguments where they help (`Future[T]`, whose `result()` they type). |
 | `unsound-return`, `unsound-assignment` | 26 | Values typed `Unknown` or `Any` (from parsed JSON, or past ty's inference) returned or assigned as a precise type. Fixing them is casts, not checks. |
-| `truthiness-test-of-none-union` | 10 | Treating `0` or `""` like `None` is deliberate: a "Memory limit" of 0 is none set. |
+| `truthiness-test-of-none-union` | 11 | Treating `0` or `""` like `None` is deliberate: a "Memory limit" of 0 is none set. |
 | `redundant-condition-strict` | 3 | False positives: ty doesn't see a method change an attribute (`pool.py`'s `_fallen`). |
 | `possibly-unresolved-reference` | 4 | False positives: `counting.py` sets those variables under the same flags as it uses them. |
 | `disjoint-cast` | 1 | `dict` is invariant, so ty calls a cast from the `dict[object, object]` of a search's task results to `dict[int, Fraction]` disjoint; it's the cast those results need (`spread.py`). |
@@ -174,21 +174,23 @@ When ty can't see why a value has its type:
   `gh repo fork --remote` creates the fork and points `origin` at it.
 - Keep each one to one change, with tests for it, and `pytest`, `ruff check .` and `ty check` passing.
   [CI](.github/workflows/ci.yml) runs them on every pull request, the tests on Python 3.14.
+  It also checks that the tests load on Linux (`collect-linux`), without running them: many test Windows
+  behaviour and fail there ([AGENTS.md](AGENTS.md)).
 - Update AGENTS.md, the README or `docs/` when you change what they describe.
 
 ## Releases
 
 For maintainers: set the same version in `pyproject.toml`, `mod/Calculatro/lovely.toml`,
 `mod/Calculatro/Calculatro.json` and `calculatro/__init__.py`, and merge it. To check the release build first, run the
-[Release workflow](.github/workflows/release.yml) by hand (Actions > Release > Run workflow): it lints, tests and
+[Release workflow](.github/workflows/release.yml) by hand (Actions > Release > Run workflow): it lints, type checks, tests and
 builds the zip, keeping it as the run's artifact, and releases nothing. Then tag the merged commit:
 
 ```pwsh
-git tag -a v0.2.0 -m "Calculatro 0.2.0"
-git push origin v0.2.0
+git tag -a v1.2.3 -m "Calculatro 1.2.3"
+git push origin v1.2.3
 ```
 
-The [Release workflow](.github/workflows/release.yml) runs the tests, builds `Calculatro-0.2.0-windows.zip` with
+The [Release workflow](.github/workflows/release.yml) runs the same checks, builds `Calculatro-1.2.3-windows.zip` with
 `scripts/build_release.ps1` (the mod with an embeddable Python and the app inside, so players don't need Python)
 and attaches it to a draft release, with the zip's SHA-256 at the top of its notes, to check and publish on GitHub. To build the zip locally:
 `powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1`, which writes it to `dist\`.

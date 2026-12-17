@@ -106,7 +106,7 @@ def test_game_launch_exits_when_already_running(monkeypatch, tmp_path):
 
 def test_low_priority_is_set_and_handed_to_child_processes():
     """In a child, so the tests' own process keeps its priority. The workers the app starts rely on Windows
-    handing the class on (docs/plans/parallelism.md)."""
+    handing the class on."""
     read = "from calculatro import process; print(process.priority_class())"
     code = ("import subprocess, sys; from calculatro import process; "
             "print(process.set_low_priority(), process.priority_class(), flush=True); "
