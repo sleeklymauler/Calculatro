@@ -51,7 +51,7 @@ from collections.abc import Callable, Collection, Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cache
-from itertools import combinations_with_replacement, groupby, pairwise
+from itertools import batched, combinations_with_replacement, groupby, pairwise
 from math import comb, factorial, prod
 from random import Random
 
@@ -518,6 +518,9 @@ class Symmetry:
     context: Mapping[Hashable, Hashable]
 
 
+WALK_BATCH = 20_000  # the most states _walked puts a card into between two checks of `cancel`
+
+
 def _walked(s: _Setup, chain: list[int], label: Label | None, check: Callable[[], None],
             symmetry: Symmetry | None = None) -> Posterior:
     """`summed`, for latent cards that `_chain` puts in one order.
@@ -595,7 +598,9 @@ def _walked(s: _Setup, chain: list[int], label: Label | None, check: Callable[[]
             check()
             merged: dict[int, int] = {}
             paths: dict[int, tuple[int, ...]] = {}
-            for sig, w in ways[i].items():
+            for j, (sig, w) in enumerate(ways[i].items()):
+                if j % 4096 == 4095:
+                    check()
                 after = closed.get(sig)
                 if after is None:
                     plain, finished, open_ = seens[sig]
@@ -608,7 +613,6 @@ def _walked(s: _Setup, chain: list[int], label: Label | None, check: Callable[[]
                     paths[after] = picked[i][sig]
             ways[i], picked[i] = merged, paths
 
-    steps = 0
     symbol_context = symmetry.context if symmetry is not None else {}  # (no symbols without a symmetry)
     current: Hashable | None = None
     for t, v in enumerate(walk):
@@ -626,27 +630,29 @@ def _walked(s: _Setup, chain: list[int], label: Label | None, check: Callable[[]
             if here and lab is not None:
                 there, paths, ways_of = ways[i + 1], picked[i + 1], picked[i]
                 adding = more[part][lab] if lab >= 0 else None
-                steps += len(here)
-                if steps > 20_000:
-                    steps = 0
+                # A layer can hold millions of states (The House's first hand, for a Straight Flush).
+                batches = batched(here.items(), WALK_BATCH, strict=False) if len(here) > WALK_BATCH else [here.items()]
+                for batch in batches:
                     check()
-                for sig, w in here.items():
-                    after = sig if adding is None else adding.get(sig)
-                    if after is None:
-                        after = plus(sig, lab, part)
-                    found = there.get(after)
-                    if found is None:
-                        there[after] = w
-                        paths[after] = (*ways_of[sig], v)
-                    else:
-                        there[after] = found + w
+                    for sig, w in batch:
+                        after = sig if adding is None else adding.get(sig)
+                        if after is None:
+                            after = plus(sig, lab, part)
+                        found = there.get(after)
+                        if found is None:
+                            there[after] = w
+                            paths[after] = (*ways_of[sig], v)
+                        else:
+                            there[after] = found + w
             if last[i] <= t and here:  # dead: slot i can't be filled any more
                 ways[i], picked[i] = {}, {}
     if current is not None:
         close(symbol_context.get(current))
 
     out = []
-    for sig, w in ways[n].items():
+    for j, (sig, w) in enumerate(ways[n].items()):
+        if j % 256 == 255:
+            check()
         cards: list[Card] = [s.cards[0]] * n
         for i, v in enumerate(picked[n][sig]):
             cards[chain[i]] = s.cards[v]

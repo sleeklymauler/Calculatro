@@ -12,7 +12,10 @@ from calculatro.cards import parse_query
 from calculatro.engine import Cancelled, Estimate, Reuse, can_miss, evaluate_discard
 from calculatro.hands import combine, get_target
 from calculatro.search import (
+    PACE_FROM,
+    PACE_SLACK,
     Estimated,
+    Pace,
     Progress,
     Search,
     _order,
@@ -524,6 +527,26 @@ def test_a_search_given_up_compares_every_discard_with_keeping_the_hand():
 
 def test_a_search_given_up_before_its_choices_has_no_answer():
     assert estimated_best(Progress()) is None
+
+
+def test_a_search_is_overdue_once_its_pace_would_take_it_well_past_its_limit():
+    """At the pace of its calls so far, those left must take it past PACE_SLACK times its limit, and not before
+    PACE_FROM seconds. A call still running counts as if it ended now, and calls side by side share the work."""
+    pace = Pace()
+    pace.done, pace.spent = 10, 10.0  # a second each
+    pace.left = lambda: 40
+    assert not pace.overdue(PACE_FROM - 0.01, 10.0, 100.0)  # too soon to judge
+    assert pace.overdue(PACE_FROM, 10.0, 100.0)  # 40 s more, past 15 s
+    assert not pace.overdue(PACE_FROM, 30.0, 100.0)  # 43 s in all, within 45 s
+    assert not pace.overdue(PACE_FROM, 10.0, 100.0, width=4)  # 10 s more, 4 at a time
+    pace.left = lambda: 0
+    assert not pace.overdue(29.0, 20.0, 100.0)  # nothing left: it's about to finish
+    stuck = Pace()  # one call, running for 5 s, 10 more to come
+    stuck.running, stuck.left = {"call": 95.0}, lambda: 10
+    assert stuck.overdue(5.0, 30.0, 100.0)  # 5 + 10 * 5 = 55 s, past 45 s
+    assert not stuck.overdue(5.0, 30.0, 99.0)  # running for 4 s: 4 + 10 * 4 = 44 s, within it
+    assert not Pace().overdue(10.0, 1.0, 100.0)  # no calls yet: nothing to judge by
+    assert PACE_SLACK == 1.5
 
 
 def test_a_card_query_search_given_up_answers_exactly():

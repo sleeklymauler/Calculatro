@@ -163,7 +163,8 @@ imports from `engine` itself, which re-exports what it uses (`engine/__init__.py
   raises `Cancelled`. Python gives a stopped calculation's memory back to Windows as it unwinds (2 GB in
   about 0.4 s), so the limit is on the app's memory, not its growth; the watchdog stops nothing for
   memory again until it falls below the limit or 2 s pass (`grace`), so another job's next part isn't
-  stopped for the memory of the one before. A search is one part, with `Limits.search` (30 s), and if
+  stopped for the memory of the one before. A search is one part, with `Limits.search` (30 s), given up
+  sooner once its pace says it can't finish by then (`search.Pace`, `tasks.Paced`), and if
   it's given up on, a second answers from estimates of what it had found, in about
   `Limits.search_estimate` (5 s; `tasks.search_within`, `search.estimated_best`). The engine needs
   nothing for any of this: it raises `Cancelled` as before.
@@ -268,8 +269,9 @@ odds file. With 1, there are no workers and the app is as described above (`pool
   as there are workers, started in order of their upper bounds and dropped once that's below the best
   found. The app picks the best as they come in (`search.settle`). The answer is the same as from one
   process, whatever order the choices finish in (`tests/test_spread.py`). `Limits.search` is for the
-  whole search, counted from when a worker starts its first task; at the limit the app cancels what's
-  left and one task answers from estimates. Each worker keeps an `engine.Reuse` for the search until
+  whole search, counted from when a worker starts its first task; at the limit, or sooner once the
+  choices' pace says it can't finish by then (`search.Pace`, with the workers side by side), the app
+  cancels what's left and one task answers from estimates. Each worker keeps an `engine.Reuse` for the search until
   it's over (`Runner.release`), so memory grows with the workers: a choice stopped for memory is tried
   again with one fewer of the search's tasks side by side, and with one left the search is given up for
   memory. On 4 cores the searches that take over 0.1 s take about half as long or less (2026-11-16);

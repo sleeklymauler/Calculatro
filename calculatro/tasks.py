@@ -7,6 +7,7 @@ engine's and the search's results.
 """
 
 import threading
+import time
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from threading import Event
@@ -14,6 +15,7 @@ from threading import Event
 from . import search
 from .cards import CardQuery
 from .engine import (
+    CancelFlag,
     DiscardOutcome,
     Estimate,
     Reuse,
@@ -26,9 +28,9 @@ from .engine import (
     with_usable_evidence,
 )
 from .hands import Target
-from .search import Progress, Search, best_card_discards, best_discards, estimated_best
+from .search import Pace, Progress, Search, best_card_discards, best_discards, estimated_best
 from .state import GameState
-from .worker import LIMITS, Control, Limits, TooSlow, limited
+from .worker import LIMITS, TIME, Attempt, Control, Limits, TooSlow, limited
 
 # The order free worker processes take waiting tasks in (`Runner.submit`'s priority), first to last. An odds
 # value's last try comes after a search: the player clicked for that, and is waiting.
@@ -61,7 +63,7 @@ def estimate(state: GameState, row: Target | CardQuery, discard: list[int], canc
     return estimate_discard(state, row, discard, cancel, seconds, session=session)
 
 
-def find_best(state: GameState, target: Target | CardQuery, cancel: Event | None = None,
+def find_best(state: GameState, target: Target | CardQuery, cancel: CancelFlag | None = None,
               progress: Progress | None = None, session: Session | None = None) -> Search:
     """The best discards for a row's target hand or card query."""
     if isinstance(target, CardQuery):
@@ -69,14 +71,42 @@ def find_best(state: GameState, target: Target | CardQuery, cancel: Event | None
     return best_discards(state, target, cancel, progress, session=session)
 
 
+PACE_EVERY = 0.1  # seconds between looks at a search's pace (Paced)
+
+
+class Paced:
+    """A search's `cancel`: its `attempt` (worker.Attempt), which is also stopped for TIME as soon as the
+    search's pace says it can't finish within `limit` (`search.Pace.overdue`), looked at every PACE_EVERY
+    seconds as the engine checks it."""
+
+    def __init__(self, attempt: Attempt, pace: Pace, limit: float):
+        self.attempt, self.pace, self.limit = attempt, pace, limit
+        self.begun = self.next = time.monotonic()
+
+    def is_set(self) -> bool:
+        if self.attempt.is_set():
+            return True
+        now = time.monotonic()
+        if now < self.next:
+            return False
+        self.next = now + PACE_EVERY
+        if self.pace.overdue(now - self.begun, self.limit, now):
+            self.attempt.stop(TIME)
+        return self.attempt.is_set()
+
+
 def search_within(state: GameState, target: Target | CardQuery, control: Control | Event | None,
                   limits: Limits = LIMITS, session: Session | None = None) -> Search | TooSlow:
-    """find_best, given up after `limits.search` (or at the memory limit). One
-    given up on answers from estimates of what it had found
-    (`search.estimated_best`, in about `limits.search_estimate`), marked with
-    what stopped it; TooSlow if it can't. (Unmarked if they turn out exact.)"""
+    """find_best, given up after `limits.search`, or sooner once its pace says it can't finish by then
+    (`Paced`), or at the memory limit. One given up on answers from estimates of what it had found
+    (`search.estimated_best`, in about `limits.search_estimate`), marked with what stopped it; TooSlow if it
+    can't. (Unmarked if they turn out exact.)"""
     progress = Progress()
-    found = limited(control, limits.search, lambda cancel: find_best(state, target, cancel, progress, session))
+
+    def find(cancel: CancelFlag | None) -> Search:
+        paced = Paced(cancel, progress.pace, limits.search) if isinstance(cancel, Attempt) else cancel
+        return find_best(state, target, paced, progress, session)
+    found = limited(control, limits.search, find)
     if not isinstance(found, TooSlow):
         return found
     # The estimates stop themselves; the limit is for ones that can't.
