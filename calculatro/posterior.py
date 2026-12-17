@@ -372,9 +372,13 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
                 return False
         return True
 
-    def live(v: int, k: int, assigned: Sequence[int]) -> bool:
-        """Whether some slot from k on can be card v, as far as slots before k say."""
-        return any(fits(v, k2, k, assigned) for k2 in slots_of_value[v] if k2 >= k)
+    def live(v: int, k: int, assigned: Sequence[int], known: dict[int, bool]) -> bool:
+        """Whether some slot from k on can be card v, as far as slots before k say.
+        `known` keeps the answers for assignments with the same cards in frontier[k], all it depends on."""
+        found = known.get(v)
+        if found is None:
+            found = known[v] = any(fits(v, k2, k, assigned) for k2 in slots_of_value[v] if k2 >= k)
+        return found
 
     # A layer's states: (frontier cards, live used counts, live tie groups, face cards the unmarked slots
     # took if that's weighed, labels) -> [weight, assignment]
@@ -385,16 +389,26 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
         following: dict[tuple, list] = {}
         ways: dict[tuple, list[tuple[tuple, int, Fraction]]] | None = None if trace is None else {}
         observed_slot = k < len(ids)
+        # Many states share their frontier's cards, which decide what slot k can be, and by the next
+        # frontier's, which cards are still live: worked out once for each.
+        fitting: dict[tuple[int, ...], list[int]] = {}
+        alive: dict[tuple[int, ...], dict[int, bool]] = {}
         for before, (weight, assigned) in layer.items():
-            _, used_items, ties_items, faces, signature = before
+            edges, used_items, ties_items, faces, signature = before
+            steps += 1  # some have no options, and still take time
+            if steps % 16 == 0:
+                check()
+            options = fitting.get(edges)
+            if options is None:
+                options = fitting[edges] = [v for v in candidates[k] if fits(v, k, k, assigned)]
             used = dict(used_items)
             ties = dict(ties_items)
-            for v in candidates[k]:
+            for v in options:
                 steps += 1
-                if steps % 64 == 0:
+                if steps % 16 == 0:
                     check()
                 left = counts[v] - used.get(v, 0)
-                if left <= 0 or not fits(v, k, k, assigned):
+                if left <= 0:
                     continue
                 now = (*assigned, v)
                 w = weight * left
@@ -404,10 +418,14 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
                 key = keys[v]
                 if observed_slot and key in tied:
                     new_ties[key] = (*new_ties.get(key, ()), k)
-                kept_used = tuple(sorted((u, c) for u, c in new_used.items() if live(u, k + 1, now)))
+                next_edges = tuple([now[j] for j in frontier[k + 1]])
+                known = alive.get(next_edges)
+                if known is None:
+                    known = alive[next_edges] = {}
+                kept_used = tuple(sorted([(u, c) for u, c in new_used.items() if live(u, k + 1, now, known)]))
                 kept_ties = []
                 for tie_key, latent in sorted(new_ties.items(), key=lambda item: _sortable_key(item[0])):
-                    if any(live(u, k + 1, now) for u in values_of_key[tie_key]):
+                    if any(live(u, k + 1, now, known) for u in values_of_key[tie_key]):
                         kept_ties.append((tie_key, latent))
                     else:
                         w *= factor(tie_key, latent)
@@ -415,7 +433,7 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
                     continue
                 lab = label_of(k, v)
                 sig = signature if lab < 0 else tuple(sorted((*signature, lab)))
-                state = (tuple(now[j] for j in frontier[k + 1]), kept_used, tuple(kept_ties),
+                state = (next_edges, kept_used, tuple(kept_ties),
                          faces + (rest_weighed and takes_face[k][v]), sig)
                 entry = following.get(state)
                 if entry is None:
@@ -429,7 +447,9 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
             trace[-1].layers.append(ways)
 
     found: dict[tuple, list] = {}
-    for state, (weight, assigned) in layer.items():
+    for i, (state, (weight, assigned)) in enumerate(layer.items()):
+        if i % 256 == 0:
+            check()
         _, _, ties_items, faces, signature = state
         for tie_key, latent in ties_items:
             weight *= factor(tie_key, latent)
@@ -444,8 +464,15 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
             found[signature] = [weight, assigned]
         else:
             entry[0] += weight
-    out = tuple(_branch(hand_of, [cards[v] for v in assigned], Fraction(weight)) for weight, assigned in found.values())
-    return Posterior(out, sum((b.weight for b in out), Fraction(0)))
+    # Over 100,000 branches for The House's first hand sorted both ways, so this checks too.
+    out = []
+    total = Fraction(0)
+    for i, (weight, assigned) in enumerate(found.values()):
+        if i % 256 == 0:
+            check()
+        out.append(_branch(hand_of, [cards[v] for v in assigned], Fraction(weight)))
+        total += weight
+    return Posterior(tuple(out), total)
 
 
 def _chain(s: _Setup) -> list[int] | None:

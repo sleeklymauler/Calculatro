@@ -735,7 +735,7 @@ def evaluate_discard(state: GameState, target: Target, discard: list[int],
     the posterior (`_averaged`).
     """
     def odds(resolved: GameState, windows: tuple[Marked, ...]) -> Fraction:
-        return _evaluate_discard(resolved, target, discard, cancel, reuse, windows).probability
+        return _evaluate_discard(resolved, target, discard, cancel, reuse, windows, alike=True).probability
 
     relabel = _relabel(state, discard, target, cancel) if any(o.latent for o in state.observed) else None
     p = _averaged(state, discard, _rule_classes(state, discard, _counts_towards(target, state)), odds, cancel,

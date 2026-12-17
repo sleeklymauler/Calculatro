@@ -56,7 +56,41 @@ for every discard.
   only through what the engine sees of the cards kept and gone, so a search's discards share them.
 
 The best-discard searches on one core: The House's first hand for Flush 9.0 s (416 s before), Full House
-1.0 s (hours), Pair 0.7 s; after its first discard, Flush 11 s (456 s), Full House 5.6 s, Pair 2.4 s.
+1.0 s (hours), Pair 0.7 s; after its first discard, Flush 11 s (456 s), Full House 5.6 s, Pair 2.4 s. Some
+are faster since ([below](#deals-alike-share-their-work)).
+
+### Deals alike share their work
+
+2026-12-17, from a profile of the slow cases without jokers, whose time was mostly outside the engine's
+search.
+
+- **Odds shared between deals alike** (`Reuse.odds`, `engine.counting._odds_key`). `Reuse.branches` keeps a
+  branch's odds by the cards kept and gone, but many different branches come to the same calculation: for a
+  Flush, only how many cards of each suit are kept and unseen matters, and the suits can be swapped. After
+  The House's first discard, Flush's 25,531 evaluations were only 1,152 different ones. The key counts the
+  classes the target tells apart, up to the swaps `hands.relabelling` allows, with each window's cards
+  marked. It's only used for branches and The Hook's kept cards (`probability`'s `alike`): other discards
+  were already merged by the search, and building the key made ordinary searches 5-15% slower.
+- **What fits, worked out once** (`posterior.summed`). Which cards the next slot can be, and which are still
+  possible later, depend only on the assigned cards at the frontier, which many partial deals share. It
+  made `summed` about 3x faster for The House's first hand sorted both ways.
+
+Benchmarked before and after, on one core:
+
+| Scenario (no jokers) | Before | After |
+|---|---|---|
+| Best discard, after The House's first discard, Flush | 12.5 s | 5.3 s |
+| Best discard, after The House's first discard, Full House | 6.2 s | 3.1 s |
+| Best discard, The House's first hand, Flush | 10.9 s | 7.5 s |
+| The House's first hand sorted both ways, Straight Flush | 10.7 s | 6.9 s |
+| The House's first hand sorted both ways, Pair | 4.8 s | 2.5 s |
+| Best discard, 2 face-down, sorted both ways, Full House | 0.37 s | 0.12 s |
+| Best discard, The Hook, played, Straight Flush | 0.34 s | 0.13 s |
+
+The first three also peak at 114-204 MB instead of 461-540 MB. Four Fingers + Shortcut's slowest cases are
+unchanged: their time is in the search itself, or under The Mark in building its tables (`_layout`) for
+each deal. Keeping `_layout`'s table of which requirements each class counts towards, the same for every
+deal, gained next to nothing: the cost is spread over many small steps.
 
 ## What's still slow
 

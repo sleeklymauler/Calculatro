@@ -62,7 +62,19 @@ from threading import Lock
 from typing import Protocol
 
 from ..cards import CardQuery
-from ..hands import WILD, ClassKey, Pattern, Requirement, Target, card_key, disjoint_groups, forced_patterns, suit_keys
+from ..hands import (
+    RANKS,
+    WILD,
+    ClassKey,
+    Pattern,
+    Requirement,
+    Target,
+    card_key,
+    disjoint_groups,
+    forced_patterns,
+    relabelling,
+    suit_keys,
+)
 from ..rules import Rules
 from ..state import SUITS, Card
 
@@ -82,7 +94,7 @@ class CancelFlag(Protocol):
 def probability(target: Target, kept: list[Card], pool: list[Card], draws: int,
                 rules: Rules = Rules(), cancel: CancelFlag | None = None,
                 marked: int = 0, marked_kept: int = 0, forced: Card | None = None,
-                reuse: Reuse | None = None, windows: Sequence[Marked] = ()) -> Fraction:
+                reuse: Reuse | None = None, windows: Sequence[Marked] = (), alike: bool = False) -> Fraction:
     """P(kept + `draws` random cards from `pool` contains `target` under `rules`).
 
     With The Mark, `marked` of the pool's cards are face down (in hand or
@@ -94,7 +106,9 @@ def probability(target: Target, kept: list[Card], pool: list[Card], draws: int,
     With Cerulean Bell, `forced` is a card in hand besides `kept` that must be
     part of the hand played (`hands.forced_patterns`).
 
-    `reuse` shares work between calculations with the same pool (see Reuse).
+    `reuse` shares work between calculations with the same pool (see Reuse). With
+    `alike`, also whole results, between calculations the same up to relabelling
+    (_odds_key): only worth its cost where many are.
 
     With `windows`, some face-down cards are a random set of each one's cards,
     kept (among the `draws`) or gone (not among them); see _window_split. Not
@@ -128,12 +142,59 @@ def probability(target: Target, kept: list[Card], pool: list[Card], draws: int,
     with gc_paused():
         split_faces = _window_split(pool, draws, windows) if windows else _marks(
             _mark_split(pool, draws, marked, marked_kept))
+        key = None
+        if alike and reuse is not None and forced is None:
+            key = _odds_key(target, rules, kept, pool, draws, split_faces, reuse, cancel)
+            found = reuse.odds.get(key)
+            if found is not None:
+                return found
         if split_faces is None:
-            return Fraction(favourable(), comb(len(pool), draws))
-        # One search for every number of face cards, with the weights scaled to integers.
-        faces, weights = split_faces
-        scale = lcm(*(w.denominator for _, w in weights))
-        return Fraction(favourable(faces, [(a, int(w * scale)) for a, w in weights]), scale)
+            p = Fraction(favourable(), comb(len(pool), draws))
+        else:
+            # One search for every number of face cards, with the weights scaled to integers.
+            faces, weights = split_faces
+            scale = lcm(*(w.denominator for _, w in weights))
+            p = Fraction(favourable(faces, [(a, int(w * scale)) for a, w in weights]), scale)
+        if reuse is not None and key is not None:
+            reuse.odds[key] = p
+        return p
+
+
+def _odds_key(target: Target, rules: Rules, kept: list[Card], pool: list[Card], draws: int, split: Split | None,
+              reuse: Reuse, cancel: CancelFlag | None) -> tuple:
+    """What `probability` depends on, the same for two calls alike up to relabelling: how many kept cards and
+    how many pool cards of each mark (`split`'s) there are of each class the target tells apart, with the
+    ranks (or suits) it can swap (hands.relabelling) in no order. For a Flush, that's each suit's counts.
+
+    The deals of face-down cards that a best-discard search evaluates are mostly alike in this
+    (docs/performance/face-down.md), as are the cards The Hook leaves. Not for a forced card,
+    whose patterns can't be relabelled alike."""
+    places = reuse.places.get((target, rules))
+    if places is None:
+        how = relabelling(target, rules, False, _checker(cancel))
+        places = reuse.places[target, rules] = {}
+        for key in ((r, s) for r in RANKS for s in (*SUITS, WILD)):
+            label = how.label(key)
+            block = None if how.axis is None else how.block_of.get(label[how.axis])
+            # A class's symbol (the rank or suit that can be swapped, with its block), and the rest of it.
+            places[key] = (None, label) if block is None or how.axis is None else (
+                (block, label[how.axis]), label[1 - how.axis])
+    faces, weights = split if split is not None else (repeat(-1), ())
+    # Cards of no class only count as pool cards.
+    counts = Counter([(places.get(card_key(card, rules)), mark) for card, mark in zip(pool, faces)])
+    counts.update([(places[key], KEPT) for card in kept if (key := card_key(card, rules)) is not None])
+    fixed = []
+    swapped: dict[tuple, list[tuple]] = defaultdict(list)
+    for (place, mark), n in counts.items():
+        if place is None or place[0] is None:
+            fixed.append((place, mark, n))
+        else:
+            swapped[place[0]].append((place[1], mark, n))
+    return (target, rules, draws, tuple(weights), frozenset(fixed),
+            tuple(sorted([(block, tuple(sorted(found))) for (block, _), found in swapped.items()])))
+
+
+KEPT = -2  # the mark of a kept card in _odds_key, where a pool card's is its own (-1 for none)
 
 
 
@@ -486,6 +547,10 @@ class Reuse:
         # The odds of a branch of the face-down cards, by what they depend on (evidence._shared_key): discards
         # that keep or throw away different face-down cards reach many of the same branches.
         self.branches: dict[tuple, Fraction] = {}
+        # `probability`'s results by what they depend on (_odds_key), and for that, each class's place in the
+        # key by target and rules.
+        self.odds: dict[tuple, Fraction] = {}
+        self.places: dict[tuple[Target, Rules], dict[ClassKey | None, tuple]] = {}
 
 
 
