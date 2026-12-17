@@ -143,8 +143,7 @@ Proton reports `'Windows'`), and keep `require('ffi')` failing gracefully for th
   | `exited(pid)` | `OpenProcess` + `WaitForSingleObject`, safe from pid reuse | `kqueue` with `EVFILT_PROC`/`NOTE_EXIT` on the game's pid, registered at once so a reused pid can't fool it. `os.kill(pid, 0)` alone can be fooled |
   | `claim_instance(name)` | A named mutex | `fcntl.flock` on a lock file beside the state file, held for the app's life; the OS lets go of it if the app dies. `instance_name`'s hashing can stay |
 
-- **`pool.py`**. `from multiprocessing.connection import PipeConnection` fails off Windows (it's
-  Windows-only), so import it only there. The `spawn` start method is already used, which is macOS's
+- **`pool.py`**. `PipeConnection` is Windows-only, and already imported for the type checker alone. The `spawn` start method is already used, which is macOS's
   default, so the workers' re-import works the same. The memory and kill-on-exit code above changes what
   `Worker.handle` holds.
 - **`log.py`**. The home folder pattern already accepts `/`, so `/Users/<name>` should be hidden; check with
@@ -175,8 +174,8 @@ Proton reports `'Windows'`), and keep `require('ffi')` failing gracefully for th
 
 ## For both
 
-- **CI.** `ci.yml` runs on `windows-latest` only. Add `macos-latest`; a Proton job isn't practical, so Proton
-  stays tested by hand. Today's Linux note in `AGENTS.md` (about 110 Windows tests failing on Linux) should
+- **CI.** `ci.yml` runs the tests on `windows-latest` only (on Linux it just collects them). Add `macos-latest`; a Proton job isn't practical, so Proton
+  stays tested by hand. Today's Linux note in `AGENTS.md` (about 160 Windows tests failing on Linux) should
   become skip markers by platform, so a non-Windows run is green and a real failure stands out.
 - **Tests of Windows behaviour** (`test_process`, the `[luajit]` file access cases, `test_log`'s Windows
   paths) need macOS counterparts.

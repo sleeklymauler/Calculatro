@@ -3,7 +3,9 @@
 # oldest pyproject.toml supports. The performance tests' timings aren't checked (shared
 # runners' are too noisy), but their exact results are, for all but the slowest
 # scenarios (tests/perf/test_expected.py). The mod's Lua tests run under LuaJIT,
-# the game's Lua, as well as lupa's default Lua.
+# the game's Lua, as well as lupa's default Lua. On Linux, where coding agents' sandboxes
+# often run, the tests are only collected, so a Windows-only import can't stop them all
+# from loading: many of them test Windows behaviour, and fail there (AGENTS.md).
 name: CI
 
 on:
@@ -53,3 +55,14 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - run: uv run --no-sync pytest
+
+  collect-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.14"
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --no-sync pytest --collect-only -qq -n0
