@@ -39,11 +39,12 @@ syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bas
 No runtime dependencies; `pytest`, `pytest-xdist`, `lupa`, `ruff` and `ty` are dev-only.
 
 **On Linux** (as in many cloud agents' sandboxes) the same `uv run` commands work, but the app
-can't run. Every test file collects, `ruff` and `ty` work, but about 110 tests of Windows behaviour fail:
-all of `test_process` (it calls `kernel32`), the LuaJIT cases of the mod's file access in
-`test_state` and `test_overlay` (`[luajit]`, and those using the `luajit` or `threaded` fixture) (Windows' wide functions through the FFI), and `test_log`'s Windows
-paths and game start. Everything else passes, including the app's main loop (`test_watch`) and the
-mod's `[lua]` cases. Only a failure outside those is yours. Changes to the mod's file access, starting
+can't run. Every test file collects (CI checks that), `ruff` and `ty` work, but about 160 tests of Windows behaviour fail:
+most of `test_process` (it calls `kernel32`), the LuaJIT cases of the mod's file access in
+`test_state`, `test_overlay` and `test_settings` (`[luajit]`, and those using the `luajit` or `threaded` fixture) (Windows' wide functions through the FFI), `test_log`'s Windows
+paths and game start, `test_launch_command` (Windows paths) and `test_write_fails_softly_only_for_a_lock`.
+`test_pool`'s worker process tests are skipped. Everything else passes, including the app's main loop (`test_watch`) and the
+mod's other `[lua]` cases. Only a failure outside those is yours. Changes to the mod's file access, starting
 the app or the process helpers can't be tested there, so say so when reporting back.
 
 ## Architecture

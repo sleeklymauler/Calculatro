@@ -17,15 +17,18 @@ import traceback
 from collections import OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import replace
-from multiprocessing.connection import Connection, PipeConnection
+from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
-from typing import Any, cast, override
+from typing import TYPE_CHECKING, Any, cast, override
 
 from . import process, tasks
 from .engine import Cancelled, Session, clear_caches, evidence_checked, gc_paused, note_evidence
 from .state import GameState
 from .tasks import ESTIMATE, Task, row_key
 from .worker import MEMORY, REPLACED, Control, TooSlow, Watchdog
+
+if TYPE_CHECKING:
+    from multiprocessing.connection import PipeConnection  # only Windows has it, and the tests load on Linux too
 
 
 class TaskFailed(Exception):
