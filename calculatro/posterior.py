@@ -650,6 +650,7 @@ def _walked(s: _Setup, chain: list[int], label: Label | None, check: Callable[[]
         close(symbol_context.get(current))
 
     out = []
+    total = 0  # the weights are counts of ways: summed as ints, much quicker than as Fractions
     for j, (sig, w) in enumerate(ways[n].items()):
         if j % 256 == 255:
             check()
@@ -657,7 +658,8 @@ def _walked(s: _Setup, chain: list[int], label: Label | None, check: Callable[[]
         for i, v in enumerate(picked[n][sig]):
             cards[chain[i]] = s.cards[v]
         out.append(_branch(s.hand_of, cards, Fraction(w)))
-    return Posterior(tuple(out), sum((b.weight for b in out), Fraction(0)))
+        total += w
+    return Posterior(tuple(out), Fraction(total))
 
 
 def _sortable_key(key: Printed) -> tuple:
