@@ -19,6 +19,7 @@ from calculatro.cards import parse_query
 from calculatro.engine import Cancelled, estimate_cards, estimate_discard, evaluate_cards, gc_paused
 from calculatro.search import Progress, best_card_discards, best_discards, estimated_best
 from calculatro.worker import Job
+from scenarios import SEARCH_HOUSE, BestDiscard
 from slow_cases import HOUSE_BOTH, SLOW, scenario
 
 # The longest the job's thread may go between two checks of `cancel`. The mod waits 0.3 s for the odds of a new
@@ -145,3 +146,17 @@ def test_a_cancelled_job_ends_soon():
     assert job.wait(2), "still running 2 s after it was cancelled"
     with pytest.raises(Cancelled):
         job.result()
+
+
+def test_cancel_is_checked_often_in_the_walk_of_a_straight():
+    """The House's first hand sorted by rank, for a Straight: no relabelling helps, so the posterior's walk
+    (posterior._walked) grows layers of millions of states, which it checks for a cancel as it goes through.
+    Not a benchmark scenario, as it takes minutes; its long stretches came after about 344,000 checks."""
+    case = BestDiscard(SEARCH_HOUSE, ("Straight",), "No jokers")
+    state, target = case.state(), case.target()
+    target.patterns(state.rules)
+    checks = Checks(400_000)
+    with pytest.raises(Cancelled), gc_paused():
+        best_discards(state, target, checks)
+    assert checks.set_at is not None and checks.longest <= LONGEST, (
+        f"{checks.longest:.3f} s without checking, until:\n{checks.where}")

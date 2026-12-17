@@ -415,7 +415,8 @@ search: the next if the selection is still the last one made, else the first. Th
 `odds`): "No discard can make this on the next draw." at 0%, else "No discard beats keeping the hand:
 odds 62.5%.".
 
-A search the app gave up on (30 s, or the memory limit) answers from estimates of the discards that
+A search the app gave up on (30 s, sooner once its pace says it can't finish in that time, or the memory
+limit) answers from estimates of the discards that
 could still be best ([probability-model.md](probability-model.md#best-discard)), up to 5 s later. Its
 reply has options as usual, and a `mark` with a `how` (`found.estimated`): the title row's word gets
 an asterisk ("1/3*", "Keep hand*", and "1/1*" for a single discard, which otherwise shows nothing),

@@ -206,6 +206,17 @@ None of these reach the search's limit (`Limits.search`, 30 s) on the
 development machine. A search that does answers from estimates of the choices
 that could still be best (`search.estimated_best`, in about 5 s), marked: see
 [probability-model.md](../probability-model.md#best-discard).
+
+A search that clearly can't finish by the limit is given up sooner (`search.Pace`, 2026-12-17). From 3 s
+in (`PACE_FROM`), the time its engine calls have taken on average (one still running counted as if it ended
+now) times the calls still to come in the step it's on (divided by the workers side by side), is its
+projection: once that passes 1.5 times the limit (`PACE_SLACK`), it's given up as at the limit. The
+single-process search looks at it as the engine checks `cancel` (`tasks.Paced`), and a spread one as it
+waits for its tasks. Replaying the calls of every benchmark search that finishes, none would be given up,
+even counting three times as many calls to come; with four worker processes, and on one core, each still
+finishes exactly. The House's first hand for Straight or Straight Flush, which took 30 s or more (minutes
+to finish), now answers from estimates in 5-8.5 s (see
+[face-down.md](face-down.md#a-search-that-cant-finish-gives-up-sooner)).
 `benchmark.py --estimates -k "Best discard"` gives each scenario's search up as
 soon as it has its choices, the worst case, and says how far below the best
 its discard is: on 2026-11-28, 107 of the 113 scenarios found the best discard, and the rest were at most

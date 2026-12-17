@@ -3,6 +3,7 @@ many of its choices are worked out side by side. The workers are threads here (f
 test_pool.py has real ones."""
 
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from calculatro import search, spread, tasks
 from calculatro.cards import parse_query
 from calculatro.engine import Cancelled, Session
-from calculatro.worker import MEMORY, TIME, Control, Limits, TooSlow
+from calculatro.worker import MEMORY, TIME, Control, Job, Limits, TooSlow, Watchdog
 from fakes import ThreadRunner
 
 sys.path.insert(0, str(Path(__file__).parent / "perf"))
@@ -87,6 +88,54 @@ def test_at_its_time_limit_the_search_answers_from_estimates():
     # Given up before it's laid out, there's nothing to estimate from.
     assert spread.best_discards(ThreadRunner(2), case.state(), case.target(), Control(),
                                 Limits(search=0.0)) == TooSlow(TIME)
+
+
+def slow_choices(monkeypatch, seconds: float) -> None:
+    """Each choice's odds (but keeping the hand's) take `seconds` more, checking `cancel` as the engine does, and
+    the pace is judged from a tenth of a second on."""
+    monkeypatch.setattr(search, "PACE_FROM", 0.1)
+    real = search.evaluate_discard
+
+    def evaluate_discard(state, goal, discard, cancel=None, *rest, **kw):
+        end = time.monotonic() + (seconds if discard else 0)
+        while time.monotonic() < end:
+            if cancel is not None and cancel.is_set():
+                raise Cancelled
+            time.sleep(0.001)
+        return real(state, goal, discard, cancel, *rest, **kw)
+    monkeypatch.setattr(search, "evaluate_discard", evaluate_discard)
+
+
+def search_job(case: BestDiscard, width: int, limit: float):
+    runner = ThreadRunner(width)
+    return Job(lambda control: spread.best_discards(runner, case.state(), case.target(), control,
+                                                    Limits(search=limit, search_estimate=0.2)), Watchdog())
+
+
+@pytest.mark.parametrize("width", [1, 2])
+def test_a_search_that_cant_finish_in_time_is_given_up_early(monkeypatch, width):
+    """At 0.2 s for each of its 219 choices, the search would take 44 s (22 s two at a time), well past its 4 s
+    limit: it's given up once its pace says so, not at the limit, and answers from estimates as at the limit."""
+    slow_choices(monkeypatch, 0.2)
+    case = scenario("8 cards |", "| Straight |", "No jokers")
+    began = time.monotonic()
+    job = search_job(case, width, 4.0)
+    assert job.wait(10)
+    found = job.result()
+    assert time.monotonic() - began < 2.0
+    assert isinstance(found, search.Search) and found.estimated is not None and found.estimated.limit == TIME
+
+
+@pytest.mark.parametrize("width", [1, 2])
+def test_a_search_that_can_finish_in_time_isnt_given_up(monkeypatch, width):
+    """At 5 ms for each choice (more with the sleep's granularity), it takes a few seconds at most, within
+    PACE_SLACK times its 3 s limit: it's left to finish, and exact."""
+    slow_choices(monkeypatch, 0.005)
+    case = scenario("8 cards |", "| Straight |", "No jokers")
+    job = search_job(case, width, 3.0)
+    assert job.wait(20)
+    found = job.result()
+    assert isinstance(found, search.Search) and found.estimated is None and text(found) == EXPECTED[case.id]
 
 
 def test_a_choice_stopped_for_memory_is_tried_again_with_fewer_side_by_side(monkeypatch):
