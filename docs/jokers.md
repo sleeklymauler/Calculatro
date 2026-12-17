@@ -6,7 +6,7 @@ Sources:
 - Balatro Wiki "Jokers" page (revision `oldid=29533`), for effect text, joker type, activation and unlock conditions.
 - The game's own Lua (`Balatro.exe` is a LÖVE zip; `game.lua` `P_CENTERS`, `localization/en-us.lua`, `card.lua`, `functions/misc_functions.lua`), for the internal keys, rarity, cost, Blueprint compatibility and the exact hand-evaluation rules in [Rules that matter to Calculatro](#rules-that-matter-to-calculatro). Where the two disagree, the game code wins.
 
-The mod exports jokers as `{key, debuff}`, with `key` = `card.config.center_key` (the **Key** column below). Display names and keys don't always match: Canio is `j_caino`, Showman is `j_ring_master`, Gluttonous Joker is `j_gluttenous_joker`, Seltzer is `j_selzer`, Golden Ticket is `j_ticket`, and so on.
+The mod exports jokers as `{key, debuff, perished}`, with `key` = `card.config.center_key` (the **Key** column below). Display names and keys don't always match: Canio is `j_caino`, Showman is `j_ring_master`, Gluttonous Joker is `j_gluttenous_joker`, Seltzer is `j_selzer`, Golden Ticket is `j_ticket`, and so on.
 
 ## Rules that matter to Calculatro
 
@@ -72,7 +72,7 @@ In other words, a straight exists when there is a chain of `5 - FF` distinct pre
 
 For flushes, the suits collapse to Red (♥/♦) and Black (♠/♣). For suit-based jokers, a ♥ card counts as both ♥ and ♦, and so on. Rank is unaffected.
 
-In engine terms, a card's flush class becomes its colour, and Wild stays Wild. A debuffed Wild card loses its wildness but still counts as its base colour. The colour is named by the suit that stands for it (`hands.SMEARED`): ♦ cards are classed as `(rank, "Hearts")` and ♣ cards as `(rank, "Spades")`, and the flush-type patterns are built for those two suits only (`hands.flush_suits`). Splitting by suit then splits by colour. Suit queries ("In hand" rows) also follow Smeared, so under it "diamond" matches every red card.
+In engine terms, a card's flush class becomes its colour, and Wild stays Wild. A debuffed Wild card loses its wildness but still counts as its base colour. The colour is named by the suit that stands for it (`hands.SMEARED`): ♦ cards are classed as `(rank, "Hearts")` and ♣ cards as `(rank, "Spades")`, and the flush-type patterns are built for those two suits only (`hands.flush_suits`). With only two colours, the engine doesn't split the target by suit ([performance/jokers/smeared.md](performance/jokers/smeared.md)). Suit queries ("In hand" rows) also follow Smeared, so under it "diamond" matches every red card.
 
 Edge case: Flower Pot assigns each card to the first suit that hasn't been claimed yet, so under Smeared two red cards plus two black cards satisfy it.
 

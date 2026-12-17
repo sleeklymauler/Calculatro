@@ -18,8 +18,8 @@ patterns is timed too. Their situation keeps the search itself small.
 `search.best_discards`, which compares every discard of the hand. Their result
 is the best odds and the options found.
 
-Apart from those, only APIs that also exist in older versions are used here, so
-benchmark.py can time an older checkout (see docs/performance/README.md).
+benchmark.py can time an older checkout with these, back to commit 32e96f5
+(see docs/performance/README.md).
 """
 
 from dataclasses import dataclass, replace
@@ -506,13 +506,12 @@ SEARCH_SORTED = [
     Hand("Best discard: 8 cards, 2 face-down, sorted both ways", tuple(HAND), hidden=2, sorts=("desc", "suit desc")),
 ]
 # The House's first hand sorted by rank: every face-down card is a group of its own, so all 219 discards are
-# worked out, most of them taking seconds (docs/plans/house-search.md).
-# Flush only: Full House takes minutes a discard, too long for a benchmark until that's faster.
+# worked out (docs/performance/face-down.md). Flush merges suits, and Full House and Pair merge ranks
+# (posterior.Symmetry). Not Straight or Straight Flush, which neither helps: they take minutes.
 SEARCH_HOUSE = Hand("Best discard: The House (all face-down), sorted by rank", tuple(HAND), hidden=8,
                     sorts=("desc",), blind="The House")
 # Then after its first discard (HOUSE_EARLIER): 3 drawn face up, 5 still face down, and the first hand's sort,
-# which holds all 8 of them and the 3 discarded face down. Flush only: in 2 minutes Pair finished 13 of its 219
-# discards, and Full House 2.
+# which holds all 8 of them and the 3 discarded face down.
 SEARCH_HOUSE_AFTER = Hand("Best discard: The House after its first discard, sorted by rank before and after",
                           tuple(HAND), hidden=5, sorts=("desc",), earlier=HOUSE_EARLIER.earlier, blind="The House")
 # Crimson Heart, with the selection played: see CRIMSON_KEEP_3. With the scenario's jokers, the debuffed
@@ -548,7 +547,8 @@ def _search_scenarios() -> list[BestDiscard]:
     out += [BestDiscard(h, t, "Four Fingers + Shortcut") for h in SEARCH_SORTED
             for t in (("Flush",), ("Full House",), ("Straight Flush",), ("Flush", "Straight", "Full House"))]
     out += [BestDiscard(h, ("Flush", "Straight", "Full House"), "No jokers") for h in SEARCH_LARGE]
-    out += [BestDiscard(h, ("Flush",), "No jokers") for h in (SEARCH_HOUSE, SEARCH_HOUSE_AFTER)]
+    out += [BestDiscard(h, t, "No jokers") for h in (SEARCH_HOUSE, SEARCH_HOUSE_AFTER)
+            for t in (("Flush",), ("Full House",), ("Pair",))]
     out += [BestDiscard(h, t, j) for h, j in SEARCH_CRIMSON
             for t in (("Straight",), ("Flush",), ("Full House",), ("Straight Flush",),
                       ("Flush", "Straight", "Full House"))]

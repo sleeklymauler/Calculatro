@@ -227,7 +227,7 @@ function Calculatro.snapshot()
         tracked = tracked,
         select_limit = G.hand.config.highlighted_limit or 5,
         search = Calculatro.request,
-        -- What the hand's order showed of its face-down cards, with the setting on.
+        -- What the hand's order showed of its face-down cards.
         observations = Calculatro.export_observations(),
         -- The "Memory limit" setting as it applies here (memory.lua), for the app's memory limit.
         memory_gb = Calculatro.memory_gb(),

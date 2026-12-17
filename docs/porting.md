@@ -74,14 +74,15 @@ Wine (`wine_get_version` in `ntdll`, from LuaJIT's FFI or `ctypes`).
 | `process.claim_instance` | A named mutex, `Local\Calculatro-<hash>` | Should work within one prefix; two prefixes wouldn't see each other's, but they'd have different state files anyway |
 | `pool.py` | `multiprocessing`'s `spawn` start method and Windows pipes | Python doesn't support Wine officially; check the worker processes start, answer and stop, and that cancelling works |
 | `log.py`, `log.lua` | Writing the home folder as `~` | The home folder is `C:\users\steamuser`, so nothing personal leaks, but tracebacks may also show the Linux path (`Z:\home\<name>\...`) if anything is reached through Wine's `Z:` drive. Consider hiding that too |
+| `release.fetch_latest` | An HTTPS request to GitHub's API | Python needs trusted root certificates from Wine's Windows store *(unverified)*. A failure is harmless: it's logged, and no newer release shows |
 
 Also worth measuring: how fast the engine runs under Wine (`benchmark.py` with the bundled Python), and how
 Steam Deck's 4 cores and 16 GB, shared with the GPU, fit Auto's choices in `process.auto_cores`.
 
 ### Code and docs to change
 
-- Detect Wine where a check above fails, and fall back (for example, workers that exit when their pipe to
-  the app closes, if job objects don't work).
+- Detect Wine where a check above fails, and fall back. If job objects don't work, the workers should still
+  end with the app: they already exit when their pipe to it closes (`pool._work`, `orphan_exit`).
 - `README.md`: Linux install steps, Lovely's launch option, where the prefix's `Mods` folder is.
 - `docs/architecture.md`: the Wine fallbacks, under "Worker processes" and "Starting and stopping the app".
 - The bug report template: ask whether the player is on Proton, and which Proton version.
@@ -121,7 +122,7 @@ Proton reports `'Windows'`), and keep `require('ffi')` failing gracefully for th
 - **Started from Terminal.** Since the game runs as a child of a Terminal shell, the app the mod starts
   would inherit that terminal unless it's detached (its own session with `setsid`, its output on
   `/dev/null`). Closing the Terminal window may also end the game, and with it the app; that's expected.
-- **Tests.** `test_lua_globals.py`'s `GAME_GLOBALS` and the `luajit` fixture's FFI tests are written for
+- **Tests.** The `luajit` fixture's FFI tests are written for
   Windows; the macOS versions of the FFI calls need their own cases, run on a Mac in CI.
 
 ### The app (Python)
@@ -138,7 +139,7 @@ Proton reports `'Windows'`), and keep `require('ffi')` failing gracefully for th
   | `memory_used(handle)` | `K32GetProcessMemoryInfo` on a process handle | `proc_pid_rusage` (`ri_phys_footprint`, what Activity Monitor shows) by pid, through `ctypes` on `libproc`. Takes a pid, not the `multiprocessing` sentinel, which on POSIX is a file descriptor, so `pool.py`'s `Worker.handle` needs to become a pid there |
   | `installed_memory` | `GetPhysicallyInstalledSystemMemory` | `sysctlbyname("hw.memsize")`, or `os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")` |
   | `usable_cores` | `GetProcessAffinityMask` | `os.process_cpu_count()` (macOS has no affinity masks). Apple Silicon's efficiency cores count as cores; whether Auto should count only performance cores (`hw.perflevel0.logicalcpu`) is worth measuring |
-  | `kill_on_close_job`, `add_to_job` | A job object that ends the workers when the app's last handle closes | No equivalent. Have each worker exit when its pipe to the app reaches end of file, or watch the app's pid with `kqueue` (`EVFILT_PROC`, `NOTE_EXIT`) in a thread |
+  | `kill_on_close_job`, `add_to_job` | A job object that ends the workers when the app's last handle closes | No equivalent, but each worker already exits when its pipe to the app closes (`pool._work`, `orphan_exit`), which only needs checking there. If that's not enough, watch the app's pid with `kqueue` (`EVFILT_PROC`, `NOTE_EXIT`) in a thread |
   | `set_low_priority`, `priority_class` | `SetPriorityClass(BELOW_NORMAL)` | `os.nice(10)` (inherited by the workers), or `setpriority`/`taskpolicy`'s background QoS, which on Apple Silicon also keeps it off the performance cores; measure which hurts the game least |
   | `exited(pid)` | `OpenProcess` + `WaitForSingleObject`, safe from pid reuse | `kqueue` with `EVFILT_PROC`/`NOTE_EXIT` on the game's pid, registered at once so a reused pid can't fool it. `os.kill(pid, 0)` alone can be fooled |
   | `claim_instance(name)` | A named mutex | `fcntl.flock` on a lock file beside the state file, held for the app's life; the OS lets go of it if the app dies. `instance_name`'s hashing can stay |
@@ -150,6 +151,9 @@ Proton reports `'Windows'`), and keep `require('ffi')` failing gracefully for th
   a test. The docstrings and messages saying "Windows" need a look.
 - **No `pythonw`**. The app is started with no terminal on macOS anyway, so `python3` does; `log.py`'s
   "no console" path (`--game-pid`) works the same.
+- **`release.py`**. The update check makes an HTTPS request, so the bundled Python needs trusted root
+  certificates, which a relocatable build may not find on macOS *(unverified)*. A failure is harmless: it's
+  logged, and no newer release shows.
 - **Type checking**. `pyproject.toml` sets ty's `python-platform = "win32"`. Either check both platforms (two
   ty runs in CI) or mark each platform's module so ty checks the right one.
 
@@ -191,7 +195,7 @@ Proton reports `'Windows'`), and keep `require('ffi')` failing gracefully for th
 
 1. Proton: try the Windows release as it is on a Linux machine or Steam Deck, going down the table above.
    Fix what breaks, and document the install. This is likely the smaller job.
-2. macOS app side: split `process.py`, fix `paths.py` and `pool.py`, add macOS CI. All testable without the
+2. macOS app side: split `process.py`, fix `paths.py` and what `pool.py`'s `Worker.handle` holds, add macOS CI. All testable without the
    game.
 3. macOS mod side: the FFI functions by `jit.os`, then trying it in game.
 4. macOS release: bundled Python, signing or quarantine instructions, build script.

@@ -1,7 +1,7 @@
 """Where the mod and the app keep their files: a folder of their own in the game's save directory.
 
 The mod declares the same names (`data_dir` and `data_files` in core.lua); `test_paths_match_the_mod` checks
-they agree. The mod creates the folder as it starts, and moves the files of versions before it in.
+they agree. The mod creates the folder as it starts.
 """
 
 import os

@@ -1,6 +1,6 @@
 """Fixtures shared by the test modules. Shared helpers that aren't fixtures are plain modules
-beside this one: `mocked_game`, `panel_driver`, `hand_driver`, `poker`, `search_oracle`, `state_oracle`, `rounds`
-and `fakes`."""
+beside this one: `mocked_game`, `panel_driver`, `hand_driver`, `poker`, `search_oracle`, `state_oracle`,
+`game_order`, `rounds`, `slow_cases`, `pool_tasks` and `fakes`."""
 
 import pytest
 
@@ -14,8 +14,8 @@ from mocked_game import MOCK_THREAD, new_lua
 @pytest.hookimpl(tryfirst=True)
 def pytest_xdist_auto_num_workers(config: pytest.Config) -> int | None:
     """No workers for `-n auto` when the perf tests are selected (`-m perf`): their timings are compared with a
-    baseline measured on an otherwise idle machine. pyproject.toml's `-m 'not perf'` is the only expression
-    without them."""
+    baseline measured on an otherwise idle machine. pyproject.toml's `-m 'not perf and not fuzz'` is the
+    usual expression without them."""
     markexpr = config.getoption("markexpr")
     return 0 if "perf" in markexpr and "not perf" not in markexpr else None
 
