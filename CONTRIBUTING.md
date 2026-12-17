@@ -3,6 +3,17 @@
 Thanks for your interest! Bug reports, ideas and pull requests are all welcome. For anything bigger than a small
 fix, consider opening an issue first so we can talk about the approach.
 
+## Table of contents
+
+- [How it fits together](#how-it-fits-together)
+- [Setup](#setup)
+  - [Running the app by hand](#running-the-app-by-hand)
+- [Tests and lint](#tests-and-lint)
+  - [Type checking](#type-checking)
+- [Things to keep in mind](#things-to-keep-in-mind)
+- [Pull requests](#pull-requests)
+- [Releases](#releases)
+
 ## How it fits together
 
 Calculatro has two halves, connected by two JSON files in `%AppData%\Balatro\calculatro_data`:
