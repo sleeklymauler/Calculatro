@@ -2,6 +2,8 @@
 
 <img width="2694" height="1347" alt="calculatro" src="https://github.com/user-attachments/assets/b0cfd402-3f0b-455b-82b5-3d19a8ac0ea9" />
 
+A Balatro mod for calculating the odds of drawing a target hand (or target cards held in hand) for a given discard.
+
 ## Features
 - Calculate the probability of getting a target hand (e.g. two pair, flush, straight, etc.) for a given discard selection.
   - Also supports the secret hands: five of a kind, flush house, and flush five.
