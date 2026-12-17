@@ -13,8 +13,16 @@ import pytest
 
 from calculatro import hands
 from calculatro.cards import parse_query
-from calculatro.engine import count_probability, evaluate_cards, evaluate_discard, probability, rules_after
-from calculatro.engine.counting import _favourable, _holds_test, _split_by_suit
+from calculatro.engine import (
+    Reuse,
+    count_probability,
+    evaluate_cards,
+    evaluate_discard,
+    flipped_by_mark,
+    probability,
+    rules_after,
+)
+from calculatro.engine.counting import Marked, _favourable, _holds_test, _split_by_suit
 from calculatro.engine.discarding import _bell_after_draw
 from calculatro.hands import TARGETS, Requirement, card_key, combine, disjoint_groups, forced_patterns, get_target
 from calculatro.rules import Rules
@@ -281,6 +289,86 @@ def test_interchangeable_suits_match_brute_force(names, low_rank, rules):
             pool.remove(c)
         draws = rng.randint(3, min(6, 8 - len(kept)))
         assert probability(target, kept, pool, draws, rules) == brute(set(names), kept, pool, draws, rules)
+
+
+@pytest.mark.parametrize("rules", [
+    Rules(), Rules(smeared=True), Rules(four_fingers=True, shortcut=True), Rules(four_fingers=True, smeared=True),
+], ids=["no jokers", "smeared", "four fingers + shortcut", "four fingers + smeared"])
+@pytest.mark.parametrize("names", [
+    ("Flush",), ("Pair",), ("Full House",), ("Straight",), ("Straight Flush",), ("Two Pair", "Flush")],
+    ids=" / ".join)
+def test_calculations_alike_share_their_odds(names, rules):
+    """With one Reuse, calculations alike up to swapping suits (or ranks) share their odds (_odds_key).
+
+    Each hand and pool is tried several ways that differ in little: with windows of face-down cards kept or
+    gone (copies of a card among them), with The Mark's face cards, with the suits and ranks swapped, and
+    with a kept card unseen instead.
+    There are Wild Cards and Stones too. Each gives its odds worked out alone.
+    """
+    target = combine([get_target(n) for n in names])
+    rng = random.Random(" ".join(names))
+    reuse = Reuse()
+    runs = 0
+    for _ in range(15):
+        wild = rng.random() < 0.3
+        kept = [two_suit_card(rng, 10, wild, SUITS) for _ in range(rng.randint(1, 3))]
+        pool = [two_suit_card(rng, 10, wild, SUITS) for _ in range(rng.randint(5, 7))]
+        pool += rng.sample(pool, 2)  # copies
+        draws = rng.randint(2, 4)
+        suits = dict(zip(SUITS, rng.sample(SUITS, 4)))
+        ranks = dict(zip(range(10, 15), rng.sample(range(10, 15), 5)))
+
+        def swapped(c: Card, ranks=ranks, suits=suits) -> Card:
+            return card(ranks[c.rank_id], suits[c.suit], c.enhancement, c.debuff)
+        cards = sorted(set(pool), key=pool.index)
+        first, second = frozenset(cards[:len(cards) // 2]), frozenset(cards[len(cards) // 2:])
+        ways: list[dict] = [{}, *({"windows": w} for w in (
+            (Marked(first, 1, True),), (Marked(first, 1, False),), (Marked(first, 2, True),),
+            (Marked(second, 1, True),), (Marked(first, 1, True), Marked(second, 1, False)),
+            (Marked(first, 1, False), Marked(second, 1, True))))]
+        if any(map(flipped_by_mark, pool)):
+            ways += [{"marked": 1, "marked_kept": k} for k in (0, 1)]
+        for kw in ways:
+            for change in ("none", "swapped", "unseen"):
+                held, left, how = kept, pool, kw
+                if change == "unseen":
+                    held, left = kept[1:], [*pool, kept[0]]
+                if change == "swapped":
+                    held, left = [swapped(c) for c in kept], [swapped(c) for c in pool]
+                    if "windows" in kw:
+                        how = {"windows": tuple(replace(w, cards=frozenset(map(swapped, w.cards)))
+                                                for w in kw["windows"])}
+                    if "marked" in kw and not any(map(flipped_by_mark, left)):
+                        continue
+                runs += 1
+                alone = probability(target, held, left, draws, rules, **how)
+                assert probability(target, held, left, draws, rules, reuse=reuse, alike=True, **how) == alone, (
+                    held, left, draws, how)
+    assert len(reuse.odds) < runs  # some were alike
+
+
+def test_a_flush_shares_its_odds_between_suits():
+    """Only how many cards of each suit there are matters to a Flush, not which suits or ranks they are."""
+    flush = get_target("Flush")
+    reuse = Reuse()
+
+    def odds(suits: Sequence[str], ranks: Sequence[int], window: str | None = None):
+        a, b, c, d = suits
+        kept = [card(r, a) for r in ranks[:3]]
+        pool = [card(r, s) for s, n in ((a, 4), (b, 3), (c, 2), (d, 2)) for r in ranks[3:3 + n]]
+        windows = () if window is None else (Marked(frozenset(x for x in pool if x.suit == window), 1, True),)
+        p = probability(flush, kept, pool, 3, reuse=reuse, windows=windows, alike=True)
+        assert p == probability(flush, kept, pool, 3, windows=windows)
+        return p
+    plain = odds(SUITS, range(2, 10))
+    assert odds(SUITS[::-1], range(5, 13)) == plain
+    assert len(reuse.odds) == 1
+    # A face-down card known to be of the kept cards' suit, whichever that is, or of another.
+    own = odds(SUITS, range(2, 10), SUITS[0])
+    assert odds(SUITS[::-1], range(2, 10), SUITS[3]) == own > plain
+    assert len(reuse.odds) == 2
+    assert odds(SUITS, range(2, 10), SUITS[1]) < plain
+    assert len(reuse.odds) == 3
 
 
 @pytest.mark.parametrize("rules", SMEARED_RULESETS.values(), ids=SMEARED_RULESETS.keys())

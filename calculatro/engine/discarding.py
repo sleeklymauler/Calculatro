@@ -297,21 +297,23 @@ def _memberships(hands: tuple[str, ...], rules: Rules) -> dict[ClassKey, frozens
 
 
 def _evaluate_discard(state: GameState, target: Target, discard: list[int],
-                      cancel: CancelFlag | None, reuse: Reuse | None, windows: Sequence[Marked] = ()) -> DiscardOutcome:
+                      cancel: CancelFlag | None, reuse: Reuse | None, windows: Sequence[Marked] = (),
+                      alike: bool = False) -> DiscardOutcome:
     """evaluate_discard with every face-down card unknown, or resolved by a
-    branch, but for those in the `windows`."""
+    branch, but for those in the `windows`. `alike` if it's one of many calls
+    likely to be alike (see probability), as the branches are."""
     d = _discard(state, discard)
     # Rules the target's patterns don't see give the same odds (_same_for): Shortcut for a Flush, or any of
     # them for a Pair.
     finals = _finals(state, discard, d, _bell_for(target, state), _same_for(target), card_key)
-    p = sum((f.weight * _discard_odds(target, d, f, cancel, reuse, windows) for f in finals),
+    p = sum((f.weight * _discard_odds(target, d, f, cancel, reuse, windows, alike) for f in finals),
             Fraction(0)) / sum(f.weight for f in finals)
     return DiscardOutcome(d.discarded, d.draws, p)
 
 
 
 def _discard_odds(target: Target, d: _Discard, f: _Final, cancel: CancelFlag | None, reuse: Reuse | None,
-                  windows: Sequence[Marked] = ()) -> Fraction:
+                  windows: Sequence[Marked] = (), alike: bool = False) -> Fraction:
     """evaluate_discard's odds of the final hand made as `f` is.
     `windows` only come without The Hook, Cerulean Bell or The Mark (_windows_for)."""
     # DNA's copies of a face-down card, if more than one, are branched on (_dna_branch), so they only come
@@ -323,7 +325,7 @@ def _discard_odds(target: Target, d: _Discard, f: _Final, cancel: CancelFlag | N
     if f.bell:
         return _bell_after_draw(target, known, d.pool, unseen, f.rules, cancel, reuse)
     return probability(target, known, d.pool, unseen, f.rules, cancel, d.marked, marked_held, reuse=reuse,
-                       windows=windows)
+                       windows=windows, alike=alike or bool(d.hooked))
 
 
 

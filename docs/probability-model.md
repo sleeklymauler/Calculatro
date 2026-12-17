@@ -177,7 +177,7 @@ the cards around it, and says what's left to draw. When the mod trusts the hand'
   with Straight Flush or "any", and the best-discard search 0.06-0.8 s, or 1.4-20 s for Four Fingers +
   Shortcut with Straight Flush or "any". The House's hand after its first discard, kept or with earlier
   sorts, takes under a second, and so does any discard of its first hand for Flush, Pair or Full House
-  (walked, above): its best-discard search takes about 1 s for Full House or Pair, and 9 s for Flush.
+  (walked, above): its best-discard search takes about 1 s for Full House or Pair, and 7 s for Flush.
   Straight and Straight Flush, which no relabelling helps, take minutes. What's still slow is listed in
   [performance/face-down.md](performance/face-down.md#whats-still-slow). It can
   always be cancelled (`check()` in `summed`, each branch in `_averaged`, and the engine's own checks).
