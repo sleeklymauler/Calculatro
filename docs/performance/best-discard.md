@@ -100,7 +100,7 @@ went from 4 ms to 14 ms, and a few other single hands by under 10 ms.
 
 Every discard draws from the same unseen cards, so a lot of each engine
 search is the same from one discard to the next. `best_discards` passes one
-`Reuse` to every `evaluate_discard` call, and the engine keeps four things
+`Reuse` to every `evaluate_discard` call, and the engine keeps five things
 in it:
 
 - **Layouts.** `_favourable` was split into `_layout` (everything that
@@ -138,6 +138,10 @@ in it:
   when the deck has as many of each. On The House's first hand, sorted by
   rank, it took Flush's 219 discards from about 184,000 evaluations to 5,235,
   and Full House's to 322 (see [face-down.md](face-down.md#the-house-sorted-one-walk-and-shared-branches)).
+- **Odds alike up to relabelling.** Different branches, or cards left by The Hook, often come to the same
+  calculation with ranks or suits swapped, so those odds are also kept by what the calculation depends on
+  (`Reuse.odds`, `engine.counting._odds_key`; see
+  [face-down.md](face-down.md#deals-alike-share-their-work)).
 
 `_union_by_suit`'s per-suit minimum card counts were also being worked out
 for every discard. They're only bounds used for pruning, and they stay valid

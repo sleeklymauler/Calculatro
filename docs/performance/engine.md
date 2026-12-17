@@ -429,6 +429,26 @@ Recorded so they aren't retried blindly:
   grow past it, then crashed the interpreter (a fatal RPython error, not a
   `MemoryError`). A gain that small wasn't worth a second interpreter, a
   bigger release and staying on Python 3.12.
+- **Compiling the search with Numba** (looked into 2026-12-17 with Numba
+  0.68.1 on Python 3.14; a feasibility check, `_search` was never ported).
+  Over the 75 scenarios of 0.3 s or more, only 57% of the time was in
+  `_search` (before [deals alike shared their work](face-down.md#deals-alike-share-their-work)), so even an instant one would make them just 2.3× faster in
+  all. The share varies widely: 96% for The House on the wild deck with Four
+  Fingers + Shortcut, 69–81% for the slowest best-discard searches with those
+  jokers, but 6–11% for The House's best discard for Flush without jokers,
+  and none for The House sorted both ways without jokers. A toy memoized
+  recursion (integer keys, 650k positions) ran about 6× faster than in
+  Python once compiled, since most of it is hash lookups. The real one would
+  first need its frozensets, tuples of varying length and callbacks (`step`,
+  `join`) turned into integers and arrays. That looks feasible: in those
+  scenarios the counts fit in 30 bits and there are at most 52 classes. The
+  costs: about 175 MB unpacked (Numba, llvmlite and NumPy) in an app with no
+  runtime dependencies; compiling in every worker process (0.8 s for the
+  toy) unless a cache on disk is shipped or managed; and memory, as importing
+  it takes a process from 11 MB to 549 MB as the memory limit counts it, or
+  43 MB with `OPENBLAS_NUM_THREADS=1`. A small C or Rust extension would need
+  the same rewrite and has the same 2.3× ceiling, but avoids those costs, so
+  it's the better choice if `_search` is ever compiled.
 
 ## Ideas not yet tried
 
