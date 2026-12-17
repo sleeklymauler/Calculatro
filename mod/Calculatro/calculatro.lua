@@ -5,7 +5,7 @@
 -- This module is what the game's hooks call (see lovely.toml). The rest are its
 -- parts, each requiring the ones it needs: core (shared table), json, tracked,
 -- builder, snapshot, search, worker, files, log, app, widgets, uibox, anim, odds, editor,
--- settings, panel, observe, hint. Every one must be registered in lovely.toml, under calculatro.<name>:
+-- memory, cores, settings, panel, observe, hint. Every one must be registered in lovely.toml, under calculatro.<name>:
 -- other mods share package.preload, and some of them have a json too.
 
 local Calculatro = require('calculatro.core')

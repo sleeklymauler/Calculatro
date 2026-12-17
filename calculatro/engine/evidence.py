@@ -601,8 +601,8 @@ def _windows_for(state: GameState, discard: list[int], classes: Callable[[Card],
     A window's cards must all meet one fate, all kept or all gone, as only then
     does what the final hand holds depend on how many of its cards the draw
     has. With marked cards the draw is already weighed (_mark_split), and The Hook
-    and Cerulean Bell pick from the final hand at random; DNA's copies of a
-    face-down card are branched on. None of those take windows. Of the rest,
+    and Cerulean Bell pick from the final hand at random. Neither those nor a
+    lone card DNA copies, face up or down, take windows. Of the rest,
     those whose cards the odds tell apart (`classes`) are taken, the most told
     apart first: one whose cards they see alike costs no more to go through.
     The search goes through every combination of how many of each window's

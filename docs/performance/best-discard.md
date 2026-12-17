@@ -155,10 +155,12 @@ Scenarios "Best discard: ..." in `tests/perf/scenarios.py`: the 8-card
 benchmark hand (7♥ 8♥ 9♠ Q♣ K♦ 3♠ 5♦ J♥), the same with two pairs
 (7♥ 7♠ 9♠ Q♣ Q♦ 3♠ 5♦ J♥), a 10-card hand (adding 2♣ 10♦), two 11-card
 hands (one holding a Full House, one holding no target), and the 8-card
-hand with 2 cards face down, under Cerulean Bell, and under The Hook with no
-discards left (so the discard is a played hand), and with all 8 face down and
-sorted by rank (The House's first hand, and the hand after its first discard;
-Flush only). Each result is the best
+hand with 2 cards face down (unsorted, sorted by rank, and sorted both ways),
+under Cerulean Bell, under The Serpent, and with no discards left (so the
+discard is a played hand) under The Hook, with DNA and a Blueprint copying it,
+and under Crimson Heart, and with all 8 face down and sorted by rank (The
+House's first hand, and the hand after its first discard; Flush, Full
+House and Pair only). Each result is the best
 odds plus the number of tied options and the first one, so the regression
 tests check the options too.
 
@@ -204,8 +206,7 @@ that could still be best (`search.estimated_best`, in about 5 s), marked: see
 soon as it has its choices, the worst case, and says how far below the best
 its discard is: on 2026-11-28, 107 of the 113 scenarios found the best discard, and the rest were at most
 0.47 points below it (0.01 on average), each in at most 5 s; 104, and 0.68 at most, before the choices of a
-hand whose sorts tell about face-down cards were estimated from the same deals (`engine.SharedDeals`, see
-[the plan](../plans/house-search.md#3-estimate-every-discard-from-the-same-deals)). Which scenarios miss
+hand whose sorts tell about face-down cards were estimated from the same deals (`engine.SharedDeals`). Which scenarios miss
 varies a little from run to run, as the estimates stop at a deadline.
 
 With "Cores used" above 1 the choices' odds are worked out side by side in

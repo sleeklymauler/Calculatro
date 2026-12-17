@@ -178,7 +178,7 @@ across runs.
   approximations.
 - **Cores used** (Auto by default): how many CPU cores the app may use, always leaving one for the game. More
   cores make slow odds and searches finish sooner. Auto uses a quarter of your cores, at most 4, so 1 on a PC
-  with fewer than 8 cores; hover over the setting to see what it comes to on yours.
+  with fewer than 8 cores, and no more than one for each half GB of the memory limit; hover over the setting to see what it comes to on yours.
 - **Check for updates** (on by default): when the game starts, and once a day while it runs, the app asks GitHub
   whether a newer version of Calculatro is out. If one is, the gear has a red dot until you update, and the
   settings have a button that opens its download page. The request sends nothing about you or your game (GitHub

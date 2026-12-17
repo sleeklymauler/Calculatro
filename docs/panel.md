@@ -77,6 +77,8 @@ from the label's own UIBox, `G.consumeables.children.area_uibox`, once it exists
 - **Rebuilds.** The box is rebuilt only when its layout changes (`layout_key`: the model without the
   odds values, their staleness and the title row's message; popups are on cells, so whether a value
   has one is layout, but not what it says), since a rebuild costs the game tens of milliseconds.
+  The title row's popup is layout, text and all, so "Keep hand" or "Too slow" coming or going rebuilds the
+  panel, and so does a newer release found or gone (the gear's dot).
   Otherwise the value text nodes (tagged `config.calculatro_value`) get the new text and colour in
   place and the box is laid out again (`update_values`, the game's `recalculate`), and the cells with
   a popup (tagged `config.calculatro_popup_of`, with the same id) get the new popup, which
@@ -147,7 +149,7 @@ tests.
 The frame takes the boss's colours like the HUD, but the inset behind the odds is always dark
 (`inset_colour`, what `BOSS_MAIN` is outside boss blinds): `BOSS_MAIN` is the raw boss colour, too
 light for the text on bosses like The Club and the same hue as the green/red values on others.
-Header/footer text uses solid `G.C.JOKER_GREY` and stale values `G.C.UI.BACKGROUND_INACTIVE`, since
+Header text uses solid `G.C.JOKER_GREY` and stale values `G.C.UI.BACKGROUND_INACTIVE`, since
 the translucent `TEXT_INACTIVE` disappears on some boss colours.
 
 ### Text
@@ -239,7 +241,7 @@ values (`without_sprites`) would leak them. Still with the game's Reduced Motion
 
 The gear after the title's `+` (`settings_cell`) opens the settings page (`settings.lua`:
 `settings_model`/`settings_definition`), which replaces the odds like the editor until Done, and is
-rebuilt only by its own buttons. Each setting (`SETTINGS`) is a row of its name and its control: an
+rebuilt only by its own buttons, or when a newer release is found or goes away. Each setting (`SETTINGS`) is a row of its name and its control: an
 On/Off toggle, blue while on, or (`kind = 'cycle'`) the editor's `<` value `>` cycle (`widgets.cycle`)
 through its `choices`, wrapping around, inert while there's only one. Hovering the name shows a popup
 saying what it does (its `about`: lines of ASCII broken by hand, since the game's text doesn't wrap,
@@ -264,7 +266,8 @@ type, keeps the default. There are four:
   2 GB if it can't be read at all. The app holds to the same half (`process.memory_limit`). A saved
   size that isn't offered shows, and is sent, as the largest offered below it (`memory_gb`), and the
   file keeps it, so it comes back on a computer with more. The popup says the half in GB. Slow cases
-  measured by the benchmark need up to about 2 GB (`docs/performance/README.md`, peak memory).
+  measured by the benchmark need more than the default: up to 2.4 GB in
+  one process ([best-discard.md](performance/best-discard.md#whats-still-slow)).
 - **Cores used** (`cores`, Auto by default): how many of the CPU's cores the app's calculations may use
   ([architecture.md](architecture.md#worker-processes)). The choices (`cores.lua`: `cores_choices`) are
   Auto (saved and sent as 0) and 1 up to one fewer than the computer's logical cores
@@ -289,7 +292,7 @@ type, keeps the default. There are four:
 ## Target editor
 
 Targets are set in game and owned by the mod. `Calculatro.tracked()` keeps `{hands = {names in HANDS
-order}, cards = {{query, label}}}` on `G.GAME.calculatro`, so the game saves them with the run and a
+order}, cards = {{query, label, about}}}` on `G.GAME.calculatro`, so the game saves them with the run and a
 new run starts empty (hand names not in `HANDS`, like Royal Flush from older saves, are dropped). The
 snapshot sends them as `tracked` (`GameState.tracked_hands`/`tracked_cards`), and `__main__.tracked`
 validates them (unknown or repeated ones and any past the column limit are skipped).
@@ -323,7 +326,8 @@ The `+` after the title opens the editor (`editor_model`/`editor_definition`) on
 
 The builder has a count (comparison cycle and number, with a second number for "between", up to the
 hand size or the cards held, and at least 8: `largest_count`), 13 rank
-chips under a preset cycle (`OPTIONS.preset`; the chips show "Custom" when they match none; presets
+chips under a preset cycle (`OPTIONS.preset`; the cycle shows the rank's name when one chip is on, and "Custom" when they match
+no preset; presets
 with a `query`, like Face and Even, are sent by name so the app matches them as the game does), 4 suit
 chips (all on by default; turning off the last turns them all back on) and a special with a `not`
 toggle. Under Stone (not negated) the rank cycle and chips show any and are inert, since Stone Cards
@@ -370,11 +374,19 @@ the reply.
 
 ### The app's side
 
-`run_watch` runs `search.best_discards` for the row's target, or `search.best_card_discards` for a
-card query (`__main__.search_target`, which looks hands up first: no query's text is a hand's name, so
-the request has no kind; `find_best`), in a job of its own. The job is cancelled only when the hand,
-deck, jokers, blind or discards change (`search_basis` ignores the selection, so the search's own
-selection doesn't cancel it) or the row's target does (`search_target`, compared by `report.row_key`: "Any target"'s hands). Its
+`run_watch` runs `spread.best_discards` for the row's target or card query (`__main__.search_target`, which
+looks hands up first: no query's text is a hand's name, so the request has no kind), in a job of its own. On
+one core that's one task (`tasks.find_best`, which calls `search.best_discards` or, for a card query,
+`search.best_card_discards`); with worker processes it's a task for each choice
+([architecture.md](architecture.md#worker-processes)). The job is cancelled when:
+
+- what it's worked out from changes (`search_basis`): the hand, deck, jokers, blind, discards or hands left,
+  what the hand's sorts say, or the "Memory limit" setting. Not the selection, so the search's own selection
+  doesn't cancel it;
+- the row's target does (`search_target`, compared by `report.row_key`: "Any target"'s hands);
+- another search is asked for.
+
+Its
 result (`overlay.search`: every tied option as 0-based hand indices, best first, and the best's `odds`; no
 options for an untracked key) goes on every payload until then. Keeping the hand wins every tie, so it's
 then the only option ([probability-model.md](probability-model.md#best-discard)).
@@ -411,10 +423,11 @@ with a popup (`search_popup`): "Approximate", the best's odds ("Odds likely 38.2
 value if they're exact), and that it's the best by estimates since comparing every discard exactly
 would take too long or use too much memory (`SEARCH_ESTIMATED`; for "Keep hand*", that no discard is
 likely to beat keeping the hand, `KEEP_ESTIMATED`). A discard from estimates is always clearly better
-than keeping the hand, so the asterisk is only about which discard. One that couldn't answer even so
+than keeping the hand, so the asterisk is only about which discard. If every choice it looked at was quick to work out exactly, the
+answer is exact: it has no mark, and isn't remembered (below). One that couldn't answer even so
 (given up before it had its discards) comes with no options and a `mark` without a `how`. It selects
 nothing, and the title row says "Too slow", with a popup saying why (`SEARCH_TOO_SLOW`), until the
-selection changes (`found.gave_up`, `found.selection`). Either way the app remembers the answer until
+selection changes (`found.gave_up`, `found.selection`). Unless the answer was exact, the app remembers it until
 `search_basis` changes, so asking again is answered at once.
 
 Buttons are inert outside `SELECTING_HAND`, or with no way left to throw cards away before the last

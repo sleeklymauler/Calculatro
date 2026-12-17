@@ -109,7 +109,7 @@ def memory_used(handle: int | None = None) -> int:
 def installed_memory() -> int | None:
     """The computer's memory in bytes, as installed (16 GB for 16 GB, where Windows
     reports a little less as usable), or what Windows can use if it won't say that;
-    None if it says neither. The mod reads it the same way (settings.lua)."""
+    None if it says neither. The mod reads it the same way (memory.lua)."""
     kb = ctypes.c_ulonglong()
     if _kernel32().GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)) and kb.value:
         return kb.value * 1024
@@ -131,7 +131,7 @@ def memory_limit(gb: int | None = None, installed: int | None = None) -> int:
 
 WORKER_MEMORY = GB // 2  # of the memory limit, what Auto allows each worker process (`auto_cores`)
 AUTO_CORES_MOST = 4
-CORES_MOST = 8  # the most the "Cores used" setting offers (settings.lua)
+CORES_MOST = 8  # the most the "Cores used" setting offers (cores.lua)
 
 
 def usable_cores() -> int:

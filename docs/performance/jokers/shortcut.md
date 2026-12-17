@@ -69,12 +69,13 @@ another rank". If that suited card has the completing rank, the whole run is
 suited, so the separate "all 4 suited" pattern is no longer needed. That's
 1,856 patterns instead of 5,168 (544 instead of 748 with Four Fingers alone).
 
-The patterns are listed by their ranks, then by suit. The engine orders
-classes by the first pattern they count towards through a single-rank
-requirement, and "any card that completes the run" now spans several ranks.
-Listed suit by suit, the 7♠ would only be placed by the spades patterns. The
-search would then sweep the deck suit by suit and have to remember every
-rank (see "Class order" in [../engine.md](../engine.md)).
+The patterns are listed by their ranks, then by suit. At the time the engine
+ordered classes by the first pattern they counted towards through a
+single-rank requirement, and "any card that completes the run" spans several
+ranks. Listed suit by suit, the 7♠ would only have been placed by the spades
+patterns, and the search would have swept the deck suit by suit and had to
+remember every rank. The order of the patterns no longer matters: classes are
+now sorted by their cards (see "Class order" in [../engine.md](../engine.md)).
 
 ### 4. Running totals, and the garbage collector
 
