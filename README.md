@@ -123,6 +123,8 @@ popup says "Too slow". A value without an asterisk is always exact.
 The green magnifier on a row (target hands, "Any target" and card counts) finds the discard with the best odds
 for that row and selects it in your hand. The title row says "Searching..." while it looks.
 
+<img width="426" height="240" alt="calculatro_best_discard" src="https://github.com/user-attachments/assets/b5491347-18ff-43f9-a4b7-1f566757ebb6" />
+
 - If several discards are equally good, the title row shows "1/n", and clicking again cycles through them.
 - "Keep hand" means no discard does better than keeping your hand. Hover over it to see why: either nothing you
   could discard makes the target on the next draw, or keeping already gives the best odds.
@@ -143,10 +145,14 @@ as you could.
 With **Face-down hints** turned on in the settings, hovering over a face-down card shows what it could still be,
 like "6-8 ♥♦".
 
+<img width="426" height="240" alt="calculatro_face_down" src="https://github.com/user-attachments/assets/6b6c357d-2234-4410-8355-4ce462010067" />
+
 ### Settings
 
 The gear after the `+` opens the settings. Hover over a setting's name to see what it does. Settings are kept
 across runs.
+
+<img width="426" height="240" alt="calculatro_settings" src="https://github.com/user-attachments/assets/507338d2-d6ee-4566-b640-d411b7a7089d" />
 
 - **Face-down hints** (off by default): show what a face-down card could be when you hover over it.
 - **Memory limit** (2 GB by default): the most memory the app may use for exact odds and searches, from 1 to
