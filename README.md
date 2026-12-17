@@ -146,10 +146,10 @@ for that row and selects it in your hand. The title row says "Searching..." whil
 - If several discards are equally good, the title row shows "1/n", and clicking again cycles through them.
 - "Keep hand" means no discard does better than keeping your hand. Hover over it to see why: either nothing you
   could discard makes the target on the next draw, or keeping already gives the best odds.
-- If the search takes over 30 seconds (or hits the memory limit), it answers from estimates instead, marked with
-  an asterisk ("1/3\*", "Keep hand\*"). A discard it picks this way is always clearly better than keeping your
-  hand, but it may not be the very best one. Hover over it for the details. If it can't even do that, the title
-  row says "Too slow".
+- If the search would take over 30 seconds (it stops sooner once that's clear) or hits the memory limit, it
+  answers from estimates instead, marked with an asterisk ("1/3\*", "Keep hand\*"). A discard it picks this way
+  is always clearly better than keeping your hand, but it may not be the very best one. Hover over it for the
+  details. If it can't even do that, the title row says "Too slow".
 
 The magnifier only works while you're choosing cards and still have a way to draw before your last hand (a
 discard, or a hand you can play as one).
