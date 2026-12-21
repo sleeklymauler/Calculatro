@@ -43,6 +43,7 @@ from state_oracle import (
     query_holds,
     reference,
     target_holds,
+    worlds,
 )
 
 # Estimates stop at a deadline: by a clock that moves with the work done, so they are the same on any machine.
@@ -618,6 +619,27 @@ def test_the_search_matches_trying_every_discard(seed):
     state = case.state()
     for target in (get_target("Pair"), get_target("Three of a Kind"), QUERIES[0], QUERIES[1]):
         check_search(state, target)
+
+
+def test_discards_share_the_odds_of_windows_by_every_copy_of_their_cards():
+    """The search's discards share a branch's odds by what they depend on (evidence._shared_key), windows
+    included. With Smeared Joker, the left card's (two alike K♠, K♦, K♥) are 2 black and 2 red, and the middle
+    one's (10♠, Q♥, J♥) 1 black and 2 red: not the same, though without the copy they'd be."""
+    lucky = card(13, "Spades", "m_lucky")
+    case = Case(hand=["left", "queen", "middle", "ten", "stone"],
+                cards={"left": card(13, "Hearts"), "queen": card(12, "Spades"), "middle": card(11, "Hearts"),
+                       "ten": card(10, "Diamonds"), "stone": STONE},
+                down={"left", "middle", "stone"},
+                views={"desc": ["left", "queen", "middle", "ten", "stone"]},
+                deck=[lucky, lucky, card(13, "Diamonds"), card(12, "Hearts"), card(10, "Spades"), STONE, STONE],
+                kw={"jokers": [{"key": "j_four_fingers"}, {"key": "j_smeared"}]})
+    state, flush = case.state(), get_target("Flush")
+    dealt, holds = worlds(case), target_holds(flush, state)
+    reuse = engine.Reuse(state.hand)
+    for size in range(len(state.hand) + 1):
+        for discard in map(list, itertools.combinations(range(len(state.hand)), size)):
+            found = evaluate_discard(state, flush, discard, reuse=reuse).probability
+            assert found == oracle(case, discard, holds, dealt), discard
 
 
 # --- Evidence set aside, and what doesn't change ----------------------------------------
