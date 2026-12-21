@@ -89,7 +89,7 @@ these:
 - **The Mark:** its face-down face cards, those it drew without Pareidolia (`Card.marked`,
   `GameState.marked`, `engine.counting._mark_split`).
 - **Cerulean Bell:** its forced card (`GameState.bell`/`forced`, from the hand cards' exported `forced`
-  flag; `hands.forced_patterns`, `engine.discarding._bell_after_draw`).
+  flag; `hands.forced_patterns`, `engine.discarding._bell_after_draw`, and `_bell_unseen` when it's kept face down).
 - **The Hook:** its 2 random cards thrown away after a play, which applies when the selection has to be
   played for want of discards (`GameState.hook`, `engine.discarding._hooked`/`_hook_taken`).
 - **Crimson Heart:** its joker swap after such a play, which changes the rules the final hand is judged
@@ -238,10 +238,10 @@ The panel shows an approximation of a value whose exact odds are slow, until the
   cards are (Four Fingers + Shortcut, The Mark, Cerulean Bell). `_final_hands` draws a hand as the exact
   odds model the game dealing it. Both start from `engine.discarding._finals`, the ways the final hand can be made,
   weighted: the rules it's judged under (`rules_after`), the kept cards The Hook leaves (`_hook_taken`),
-  DNA's copies, how many marked face-down cards it holds, and Cerulean Bell's forced card, kept or a
-  random card of the hand. **A new rule about what the final hand holds goes there**, so the two can't
+  DNA's copies, how many marked face-down cards it holds, and Cerulean Bell's forced card, kept (face up
+  or down) or a random card of the hand. **A new rule about what the final hand holds goes there**, so the two can't
   disagree about it. Only the draw itself is written twice: counted (`probability`, `count_probability`,
-  `_bell_after_draw`) and sampled (`_drawer`, `_FinalHands`): the face-down kept cards and the draw a
+  `_bell_after_draw`, `_bell_unseen`) and sampled (`_drawer`, `_FinalHands`): the face-down kept cards and the draw a
   uniform sample of the pool, the marked face-down cards a sample of the pool's face cards and the rest
   from what's left, DNA's copies of a face-down card all one card. A hand is checked against the
   target's patterns as bit masks of the requirements it meets (`_holds_test`, about 20 µs with Four

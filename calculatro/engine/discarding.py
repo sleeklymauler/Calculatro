@@ -155,7 +155,8 @@ class _Final:
     (_mark_split). `copy_marked` if the copied card is one of those.
 
     With `bell`, Cerulean Bell forces a card of the hand: `forced`, kept and
-    not among the `known`, or else one of the hand at random (_bell_after_draw).
+    not among the `known`; with `forced_unseen`, one of the `unseen`, kept face
+    down (_bell_unseen); or else one of the hand at random (_bell_after_draw).
     """
     weight: int
     rules: Rules
@@ -166,6 +167,7 @@ class _Final:
     copy_marked: bool = False
     bell: bool = False
     forced: Card | None = None
+    forced_unseen: bool = False
 
 
 
@@ -194,10 +196,12 @@ def _finals(state: GameState, discard: list[int], d: _Discard, bell: Callable[[R
     found = []
     for rules, n in outcomes:
         forcing = bell(rules)
-        if forcing and not discard and forced is not None and not state.hand[forced].hidden:
-            # Keeping the hand keeps its forced card.
+        if forcing and not discard and forced is not None:
+            # Keeping the hand keeps its forced card, which may be face down.
             known = tuple(c for i, c in enumerate(state.hand) if i != forced and not c.hidden)
-            found.append(_Final(n, rules, known, d.hidden_kept + d.draws, bell=True, forced=state.hand[forced]))
+            down = state.hand[forced].hidden
+            found.append(_Final(n, rules, known, d.hidden_kept + d.draws, bell=True,
+                                forced=None if down else state.hand[forced], forced_unseen=down))
             continue
         for w, known, hidden, marked in _hook_taken(d, rules, same_card):
             found.append(_Final(n * w, rules, (*known, *d.added), hidden + copied + d.draws, marked + copy_marked,
@@ -322,6 +326,8 @@ def _discard_odds(target: Target, d: _Discard, f: _Final, cancel: CancelFlag | N
     known = list(f.known)
     if f.forced is not None:
         return probability(target, known, d.pool, unseen, f.rules, cancel, forced=f.forced, reuse=reuse)
+    if f.forced_unseen:
+        return _bell_unseen(target, known, d.pool, unseen, f.rules, cancel, reuse)
     if f.bell:
         return _bell_after_draw(target, known, d.pool, unseen, f.rules, cancel, reuse)
     return probability(target, known, d.pool, unseen, f.rules, cancel, d.marked, marked_held, reuse=reuse,
@@ -337,10 +343,7 @@ def _bell_after_draw(target: Target, kept: list[Card], pool: list[Card], draws: 
     forces a uniformly random card of the new hand (`Blind:drawn_to_hand`).
     So the probability is the average over the final hand's cards of the
     probability with that card forced: each kept card, and `draws` times a
-    random unseen one, which is any pool card with the others drawn from the rest.
-
-    Cards that the forced patterns can't tell apart give the same result, so
-    one search covers each group (_forced_group).
+    random unseen one (_bell_unseen).
     """
     draws = max(0, min(draws, len(pool)))
     size = len(kept) + draws
@@ -355,26 +358,41 @@ def _bell_after_draw(target: Target, kept: list[Card], pool: list[Card], draws: 
                                    reuse=reuse)
         total += done[key]
     if draws:
-        groups: dict[object, list[int]] = {}
-        for j, c in enumerate(pool):
-            # The first time, each card's forced patterns are built: up to 7 ms each, 120 ms for all
-            # (Four Fingers + Shortcut, Full House + Straight Flush), so check between them.
-            if cancel is not None and cancel.is_set():
-                raise Cancelled
-            groups.setdefault(_forced_group(target.hands, rules, card_key(c, rules)), []).append(j)
-        unseen = Fraction(0)
-        for members in groups.values():
-            j = members[0]
-            unseen += len(members) * probability(target, kept, pool[:j] + pool[j + 1:], draws - 1, rules,
-                                                 cancel, forced=pool[j], reuse=reuse)
-        total += draws * unseen / len(pool)
+        total += draws * _bell_unseen(target, kept, pool, draws, rules, cancel, reuse)
     return total / size
+
+
+
+def _bell_unseen(target: Target, kept: list[Card], pool: list[Card], unseen: int,
+                 rules: Rules, cancel: CancelFlag | None, reuse: Reuse | None = None) -> Fraction:
+    """P(`target` can be played) when Cerulean Bell forces one of the final hand's
+    `unseen` cards from the pool: a card drawn, or one kept face down. It's any
+    pool card, equally likely, with the others drawn from the rest.
+
+    Cards that the forced patterns can't tell apart give the same result, so
+    one search covers each group (_forced_group).
+    """
+    if not pool:
+        return Fraction(0)
+    groups: dict[object, list[int]] = {}
+    for j, c in enumerate(pool):
+        # The first time, each card's forced patterns are built: up to 7 ms each, 120 ms for all
+        # (Four Fingers + Shortcut, Full House + Straight Flush), so check between them.
+        if cancel is not None and cancel.is_set():
+            raise Cancelled
+        groups.setdefault(_forced_group(target.hands, rules, card_key(c, rules)), []).append(j)
+    total = Fraction(0)
+    for members in groups.values():
+        j = members[0]
+        total += len(members) * probability(target, kept, pool[:j] + pool[j + 1:], unseen - 1, rules,
+                                            cancel, forced=pool[j], reuse=reuse)
+    return total / len(pool)
 
 
 
 @cache
 def _forced_group(hands: tuple[str, ...], rules: Rules, key: ClassKey | None) -> tuple:
-    """What decides the odds with a forced card of class `key` drawn from the pool:
+    """What decides the odds with a forced card of class `key` from the pool:
     its forced patterns, and which of their requirements it would count towards
     if it stayed in the pool (one card fewer there for those)."""
     patterns = forced_patterns(Target("", hands), rules, key)
