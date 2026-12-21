@@ -3,10 +3,21 @@
 from collections import Counter
 from fractions import Fraction
 from itertools import combinations
+from random import Random
 
 from calculatro.cards import CardQuery
-from calculatro.engine import evaluate_cards, evaluate_discard
-from calculatro.search import _identity, best_card_discards, best_discards
+from calculatro.engine import Reuse, Session, evaluate_cards, evaluate_discard, with_usable_evidence
+from calculatro.hands import get_target
+from calculatro.search import (
+    Search,
+    _identity,
+    best_card_discards,
+    best_discards,
+    choice_odds,
+    plan,
+    relabel_keys,
+    settle,
+)
 from calculatro.state import GameState
 
 
@@ -50,3 +61,46 @@ def check(state: GameState, target) -> list[list[int]]:
     sizes = [len(o) for o in found.options]
     assert sizes == sorted(sizes)
     return found.options
+
+
+def in_steps(state: GameState, target, rng: Random) -> Search:
+    """The search in the steps spread.py gives its workers, with the choices in a random order. No choice is
+    left out for its bounds, which are checked against its odds instead."""
+    session = Session()
+    laid = plan(state, target, session=session)
+    usable = with_usable_evidence(state, None, session)
+    reuse = Reuse(usable.hand)
+    count = len(laid.choices)
+
+    def odds_by_key(goal, keys: list) -> list[Fraction | None]:
+        """Each choice's odds of `goal`, worked out once for those with the same key; None for a miss."""
+        known: dict[object, Fraction | None] = {}
+        for j in rng.sample(range(count), count):
+            if keys[j] not in known:
+                known[keys[j]] = choice_odds(usable, goal, laid.discards[j], None, reuse, session,
+                                             miss=1 in known.values())
+        return [known[key] for key in keys]
+
+    if isinstance(target, CardQuery):
+        found = odds_by_key(target, list(range(count)))
+    elif len(target.hands) == 1:
+        found = odds_by_key(target, laid.keys[target.name])
+    else:
+        found = odds_by_key(target, relabel_keys(state, target, laid.discards, session=session))
+        each = [odds_by_key(get_target(hand), laid.keys[hand]) for hand in target.hands]
+        for j, p in enumerate(found):
+            alone = [odds[j] for odds in each]
+            if p is None:
+                assert 1 not in alone, laid.discards[j]
+            else:
+                known = [q for q in alone if q is not None]
+                assert max(known, default=0) <= p, laid.discards[j]
+                assert len(known) < len(alone) or p <= sum(known), laid.discards[j]
+    best = max(p for p in found if p is not None)
+    return settle(state, laid, [j for j, p in enumerate(found) if p == best], best, session)
+
+
+def check_steps(state: GameState, target, rng: Random) -> None:
+    """Checks the search in steps against the search in one."""
+    whole = best_card_discards if isinstance(target, CardQuery) else best_discards
+    assert in_steps(state, target, rng) == whole(state, target)
