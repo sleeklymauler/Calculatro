@@ -182,6 +182,11 @@ panel (the `C` hotkey), hides while the card is dragged, and needs no answer fro
     drag, a card arriving from anywhere but the deck, or a reorder without a sort ends that, and so
     does a frame with a sort and any of those (each frame sees all the last one did, so that proves
     nothing). A drag keeps the evidence, which stays true of those cards wherever they're moved.
+  - A card drawn during `SELECTING_HAND` comes from the hand size going up (selling Merry Andy or
+    Stuntman). The game puts it at the right end and queues the sort for some frames later
+    (`CardArea:change_size`), so nothing is recorded until no blocking event is left in
+    `G.E_MANAGER.queues.base`, and a reorder until then is that sort. Not until the queue is empty:
+    hovering the deck, for one, keeps a non-blocking event in it. Steamodded sorts at once.
   - A pending hand is recorded once it's the same cards in the same order as last frame, in
     `SELECTING_HAND`, under a sort mode the mod knows, with nothing dragged, and its face-up cards in
     order by printed values (a safety net that leaks nothing). A mode change on its own isn't a sort.

@@ -428,6 +428,80 @@ def discard_and_draw(game, kept, thrown, drawn, deck, wheel_flipped=()):
     game.frame(2)
 
 
+def queue(game, *blocking):
+    """The game's event queue, as events that block those after them or don't."""
+    events = game.rt.table_from([game.rt.table_from({"blocking": b}) for b in blocking])
+    game.rt.execute("G.E_MANAGER = {queues = {base = {}}}")
+    game.rt.eval("G.E_MANAGER.queues").base = events
+
+
+def recorded(game, cards):
+    """Whether the latest sort by rank is of these cards, in this order."""
+    same = game.rt.eval("rawequal")  # each read of a Lua table is a new Python object
+    entries = list(game.latest("desc").cards.values())
+    return len(entries) == len(cards) and all(same(e.card, c) for e, c in zip(entries, cards))
+
+
+@pytest.mark.parametrize("others", [(), (False,)], ids=["alone", "deck hovered"])
+def test_a_bigger_hand_is_sorted_only_once_the_queued_sort_has_run(game, others):
+    """CardArea:change_size(+2) puts each card at the right end, and queues a sort for after it."""
+    nine, down, six = game.card("9H"), game.card("8C", "back"), game.card("6S")
+    king, queen = game.card("KH", "back"), game.card("QD", "back")
+    game.deal([nine, down, six], [queen, king])
+    before = game.mod.observed
+
+    queue(game, *others, True, True, True, True)  # the draw waits out its delay, then sort, draw, sort
+    game.set_area("deck", [queen])
+    game.set_area("hand", [nine, down, six, king])
+    game.frame(5)
+    assert game.mod.observed == before
+    # The first sort and the second draw run in one frame.
+    queue(game, *others, True, True)
+    game.set_area("deck", [])
+    game.set_area("hand", [king, nine, down, six, queen])
+    game.frame(5)
+    assert game.mod.observed == before
+    # The last sort: recorded once the hand has settled.
+    queue(game, *others)
+    game.set_area("hand", [king, queen, nine, down, six])
+    game.frame(2)
+    assert len(game.sorts()) == 1
+    assert recorded(game, [king, queen, nine, down, six])
+    assert game.possible(king) == {(13, "Hearts")}
+    assert game.possible(down) == {(8, "Clubs")}
+
+
+def test_a_bigger_hand_whose_card_belongs_last_is_recorded(game):
+    """The queued sort then moves nothing."""
+    nine, two = game.card("9H"), game.card("2C", "back")
+    game.deal([nine], [two])
+    queue(game, True, True)
+    game.set_area("deck", [])
+    game.set_area("hand", [nine, two])
+    game.frame(3)
+    assert not game.sorts()
+    queue(game)
+    game.frame()
+    assert recorded(game, [nine, two])
+
+
+def test_a_drag_before_the_queued_sort_ends_the_wait(game):
+    nine, two = game.card("9H"), game.card("KC", "back")
+    game.deal([nine], [two])
+    queue(game, True, True)
+    game.set_area("deck", [])
+    game.set_area("hand", [nine, two])
+    game.frame(2)
+    nine.states.drag["is"] = True
+    game.frame()
+    nine.states.drag["is"] = None
+    game.frame()
+    queue(game)
+    game.set_area("hand", [two, nine])
+    game.frame(3)
+    assert not game.sorts()
+
+
 def test_a_draw_keeps_what_the_earlier_sort_said(game):
     # The plan's example: between a 9♣ and a 7♣, then between a K and a 4 after both are
     # discarded and the hand drawn up again.
