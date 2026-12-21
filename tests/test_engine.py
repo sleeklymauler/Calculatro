@@ -26,6 +26,7 @@ from calculatro.engine.counting import Marked, _favourable, _holds_test, _split_
 from calculatro.engine.discarding import _bell_after_draw
 from calculatro.hands import TARGETS, Requirement, card_key, combine, disjoint_groups, forced_patterns, get_target
 from calculatro.rules import Rules
+from calculatro.search import best_discards
 from calculatro.state import SUITS, Card, GameState, Joker
 from poker import brute, card, contains, contains_forced, full_deck
 
@@ -880,6 +881,23 @@ def test_bell_keeps_the_forced_card():
     assert evaluate_discard(state, straight_flush, []).probability == 0
     # Discarding it draws one of 3 cards, then forces a random one of the 5 in hand.
     assert evaluate_discard(state, straight_flush, [4]).probability == Fraction(1, 3)
+
+
+def test_bell_keeps_a_forced_card_that_is_face_down():
+    # The forced card is the face-down one, whatever it is, not a random card of the hand: a Full House has to
+    # have it in, so it has to be a King or a Queen.
+    hand = [card(13, "Hearts"), card(13, "Spades"), card(13, "Clubs"), card(12, "Hearts"), card(12, "Spades"),
+            Card(hidden=True, forced=True, highlighted=True)]
+    up = {(c.rank_id, c.suit) for c in hand}
+    unseen = [c for c in full_deck() if (c.rank_id, c.suit) not in up]
+    state = GameState(in_run=True, hand_size=6, discards_left=1, hand=hand, unseen=unseen, blind="Cerulean Bell")
+    full_house = get_target("Full House")
+    assert evaluate_discard(state, full_house, []).probability == Fraction(3, 47)
+    # Discarding it draws a card, then forces a random one of the 6.
+    after = evaluate_discard(state, full_house, [5]).probability
+    assert after == bell_draw_brute({"Full House"}, hand[:5], unseen, 1, Rules()) == Fraction(5 * 47 + 3, 6 * 47)
+    found = best_discards(state, full_house)
+    assert found.probability > Fraction(3, 47) and [] not in found.options
 
 
 @pytest.mark.parametrize("change", [{"blind": "The Wheel"}, {"blind_disabled": True}])

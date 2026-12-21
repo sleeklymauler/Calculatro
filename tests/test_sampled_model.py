@@ -141,6 +141,13 @@ def cerulean_bell_with_dna(rng):
     return Situation(state, [[], [state.forced], *some_discards(rng, state)[1:3]], replace(state, dna_copies=0))
 
 
+def cerulean_bell_forcing_a_face_down_card(rng):
+    state = deal(rng, blind="Cerulean Bell", down=rng.randint(1, 3), discards_left=rng.randint(0, 1))
+    forced = next(i for i, c in enumerate(state.hand) if c.hidden)
+    state = replace(state, hand=[replace(c, forced=i == forced) for i, c in enumerate(state.hand)])
+    return Situation(state, some_discards(rng, state), replace(state, blind_disabled=True))
+
+
 def crimson_heart(rng):
     keys = ["j_four_fingers", "j_shortcut", "j_smeared", "j_joker"]
     jokers = [Joker(key, debuff=rng.random() < 0.3) for key in rng.sample(keys, rng.randint(2, 4))]
@@ -165,7 +172,8 @@ def face_down_cards(rng):
 
 CASES: dict[str, Callable[[random.Random], Situation]] = {f.__name__: f for f in (
     the_hook, the_hook_with_dna, the_mark, the_mark_with_dna, the_mark_after_a_rank_changed, cerulean_bell,
-    cerulean_bell_with_dna, crimson_heart, the_serpent, dna_with_face_down_cards, face_down_cards)}
+    cerulean_bell_with_dna, cerulean_bell_forcing_a_face_down_card, crimson_heart, the_serpent,
+    dna_with_face_down_cards, face_down_cards)}
 
 
 def share(state: GameState, target: Target, discard: list[int]) -> float:
