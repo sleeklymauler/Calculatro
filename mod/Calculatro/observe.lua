@@ -325,10 +325,21 @@ function Calculatro.marked(card)
     return Calculatro.marks[card] == true
 end
 
+-- Whether the game has events queued that hold up those after them, as a queued sort
+-- does. Others may stay for as long as the player likes (the deck's preview, a
+-- joker's juice), so the queue needn't be empty.
+local function events_queued()
+    local queues = G.E_MANAGER and G.E_MANAGER.queues
+    for _, event in ipairs(queues and queues.base or {}) do
+        if event.blocking then return true end
+    end
+    return false
+end
+
 local function start_tracking()
     local t = { game = G.GAME, area = G.hand, round = G.GAME.round, hand = copy(G.hand.cards),
                 in_hand = set_of(G.hand.cards), in_deck = set_of(G.deck.cards), deck_count = #G.deck.cards,
-                dragged = false, pending = false, sort_elements = {}, clicks = {} }
+                dragged = false, pending = false, unsorted = false, sort_elements = {}, clicks = {} }
     sort_pressed(t)
     forget()
     Calculatro.marks = setmetatable({}, { __mode = 'k' })
@@ -341,6 +352,11 @@ end
 -- been observed, which stays true of those cards wherever they're moved. Using a
 -- consumable, even one that changes nothing here (a change itself would be a leak),
 -- ends both: it may have changed a face-down card.
+--
+-- A normal draw sorts the hand in the same event, before SELECTING_HAND. A card drawn
+-- during it is from the hand size going up (Merry Andy sold, say): CardArea:change_size
+-- puts the card at the right end and queues the sort, frames later. Until the queue has
+-- run, the hand is `unsorted`: nothing is recorded, and a reorder is that sort.
 function Calculatro.track_hand()
     if not (G and G.GAME and G.hand and G.deck and G.STAGES and G.STAGE == G.STAGES.RUN) then
         Calculatro.tracking = nil
@@ -362,25 +378,31 @@ function Calculatro.track_hand()
         in_hand = set_of(cards)
         for _, card in ipairs(cards) do
             if not t.in_hand[card] then
-                if t.in_deck[card] then sorted = true else foreign = true end
+                if t.in_deck[card] then
+                    sorted = true
+                    if G.STATE == G.STATES.SELECTING_HAND then t.unsorted = true end
+                else
+                    foreign = true
+                end
             end
         end
         moved = reordered(t.hand, cards, t.in_hand, in_hand)
     end
     local dragging = any_dragged(cards)
+    local waiting = t.unsorted and events_queued()
 
     if G.STATE == G.STATES.PLAY_TAROT or G.TAROT_INTERRUPT then
         forget()
         t.pending = false
     else
         update_entries(in_hand)
-        if dragging or t.dragged or foreign or (moved and not sorted) then
+        if dragging or t.dragged or foreign or (moved and not sorted and not t.unsorted) then
             t.pending = false
         elseif sorted then
             t.pending = true
         end
         local mode = G.hand.config.sort
-        if t.pending and stable and G.STATE == G.STATES.SELECTING_HAND and MODES[mode] then
+        if t.pending and stable and not waiting and G.STATE == G.STATES.SELECTING_HAND and MODES[mode] then
             local observation = observe(cards, mode)
             if observation then record(observation) end
             t.pending = false
@@ -391,7 +413,7 @@ function Calculatro.track_hand()
     if not stable or #G.deck.cards ~= t.deck_count then
         t.in_deck, t.deck_count = set_of(G.deck.cards), #G.deck.cards
     end
-    t.dragged = dragging
+    t.dragged, t.unsorted = dragging, waiting
 end
 
 -- The observations as the snapshot sends them, in the order recorded: each card
