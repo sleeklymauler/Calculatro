@@ -485,7 +485,8 @@ def _shared_key(state: GameState, discard: list[int], classes: Callable[[Card], 
     def window(w: Marked) -> tuple:
         found = window_keys.get(w)
         if found is None:
-            found = window_keys[w] = _counted(map(classes, w.cards)), w.size, w.kept
+            # Every copy counts (`w.cards` is a set): from the unseen cards, which have them all.
+            found = window_keys[w] = _counted(classes(c) for c in state.unseen if c in w.cards), w.size, w.kept
         return found
 
     def key(branch: Branch, windows: tuple[Marked, ...]) -> tuple:
