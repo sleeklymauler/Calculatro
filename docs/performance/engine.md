@@ -63,7 +63,8 @@ extra setup per pattern, which wasn't worth chasing.
   card for Straight Flush, so a plain deck needs about 47 searches of 4
   draws each. That makes Four Fingers' Straight Flush 12-17x slower than
   without the boss (1.3 s with Shortcut); most targets stay under 50 ms.
-  Keeping the hand, the forced card is known and it's one search.
+  Keeping the hand, the forced card is known and it's one search, or if it's
+  face down and in no sort, one per group of unseen cards.
 - **Integers until the end.** The search counts favourable draws as Python
   ints and divides by C(pool, draws) once at the end, so no fractions are
   built along the way.

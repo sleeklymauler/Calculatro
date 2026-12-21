@@ -118,9 +118,6 @@ def random_case(rng: random.Random) -> Case:
     else:
         rng.shuffle(names)
     forced = rng.choice(names) if blind == "Cerulean Bell" and not disabled else None
-    if forced in down and not views:
-        # TODO: the engine gets keeping a face-down forced card in no sort wrong. Remove this once it's fixed.
-        down.remove(forced)
     kw = {"blind": blind, "blind_disabled": disabled, "jokers": jokers,
           "hand_size": max(1, len(names) + rng.choice([0, 0, 0, 0, 0, -1, 1, 2])),
           "discards_left": rng.choice([0, 0, 1, 2]), "hands_left": rng.choice([1, 2, 2, 3]),
@@ -211,6 +208,7 @@ def test_the_cases_reach_what_they_should():
         seen["face down"] += bool(case.down)
         seen["face down, any boss"] += bool(case.down) and (state.blind not in FACE_DOWN or state.blind_disabled)
         seen["face down, Cerulean Bell"] += bool(case.down) and state.bell
+        seen["forced card face down"] += state.bell and case.forced in case.down
         seen["discarded face down"] += bool(case.discarded)
         seen["marked"] += bool(case.marked)
         seen["empty deck"] += state.deck_size == 0
@@ -235,6 +233,7 @@ def test_the_cases_reach_what_they_should():
                  "rule jokers", "disabled", "face down, any boss", "any of several searched"):
         assert seen[what] >= 8, (what, seen)
     assert seen["face down, Cerulean Bell"] >= 8, seen
+    assert seen["forced card face down"] >= 3, seen
     assert seen["discards"] >= 600, seen  # most discards fit the oracle's budget
     # A small deck makes many targets out of reach: about a quarter of the odds are neither 0 nor 1.
     assert seen["odds between"] >= seen["odds"] // 5, seen

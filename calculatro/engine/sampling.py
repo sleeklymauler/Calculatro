@@ -403,7 +403,8 @@ class _FinalHands:
     """_final_hands's sampler: a final hand is one of the ways it can be made
     (_finals), drawn by their weight, with its unseen cards drawn (_drawer),
     DNA's copies of a face-down card all that one card, and Cerulean Bell's
-    forced card, if not kept, a random one of the hand (as _bell_after_draw).
+    forced card, if not known, one of the unseen cards if it's kept face down
+    (as _bell_unseen), else a random one of the hand (as _bell_after_draw).
     A call draws one and says whether it makes the target."""
 
     def __init__(self, state: GameState, target: Target, discard: list[int], session: Session):
@@ -449,7 +450,8 @@ class _FinalHands:
         if f.bell and f.forced is None:
             if not cards:
                 return False
-            i = rng.randrange(len(cards))
+            # The unseen cards come after the known ones, in random order: the last is as good as any.
+            i = len(cards) - 1 if f.forced_unseen else rng.randrange(len(cards))
             forced_key = cards[i]
             cards = cards[:i] + cards[i + 1:]
         return self.test(f.rules, f.bell, forced_key)(cards)
