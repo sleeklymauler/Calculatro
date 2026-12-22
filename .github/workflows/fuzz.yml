@@ -3,6 +3,9 @@
 # The base is printed at the top of the run. If a seed fails, opens a "Fuzz tests failed" issue with the
 # seeds and the command to run each again, or comments on the one already open.
 #
+# Also checks the exact results of the slowest performance scenarios (`pytest -m slow`), which CI leaves out,
+# and reports a failure the same way, in a "Slow scenarios failed" issue.
+#
 # Run by hand (Actions > Fuzz > Run workflow) to choose the base or the number of seeds.
 name: Fuzz
 
@@ -72,6 +75,25 @@ jobs:
           echo "failed=$failed" >> "$GITHUB_OUTPUT"
           exit "$status"
 
+  slow:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.14"
+          enable-cache: true
+      - run: uv sync --locked
+      - id: started
+        shell: bash
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - run: uv run --no-sync pytest -m slow -rf --tb=short --durations=10
+
   report:
     # Only a run that got as far as the tests: a failure to set up has no seeds to report.
     if: failure() && needs.fuzz.outputs.base != ''
@@ -115,4 +137,27 @@ jobs:
             gh issue comment "$open" --body "$body"
           else
             gh issue create --title "Fuzz tests failed" --body "$body"
+          fi
+
+  report-slow:
+    if: failure() && needs.slow.outputs.started == 'true'  # as for `report`: not a failure to set up
+    needs: slow
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write  # to open or comment on the issue
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The slowest performance scenarios [failed]($RUN), at $GITHUB_SHA. The end of the run's log lists which.
+
+          Run them again with \`uv run pytest -m slow\`, adding \`-k\` for only some."
+          open=$(gh issue list --state open --search 'in:title "Slow scenarios failed"' --json number,title \
+            --jq '[.[] | select(.title == "Slow scenarios failed")][0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "Slow scenarios failed" --body "$body"
           fi

@@ -14,7 +14,7 @@ from mocked_game import MOCK_THREAD, new_lua
 @pytest.hookimpl(tryfirst=True)
 def pytest_xdist_auto_num_workers(config: pytest.Config) -> int | None:
     """No workers for `-n auto` when the perf tests are selected (`-m perf`): their timings are compared with a
-    baseline measured on an otherwise idle machine. pyproject.toml's `-m 'not perf and not fuzz'` is the
+    baseline measured on an otherwise idle machine. pyproject.toml's `-m 'not perf and not fuzz and not slow'` is the
     usual expression without them."""
     markexpr = config.getoption("markexpr")
     return 0 if "perf" in markexpr and "not perf" not in markexpr else None
