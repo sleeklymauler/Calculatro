@@ -644,6 +644,51 @@ def test_discards_share_the_odds_of_windows_by_every_copy_of_their_cards():
 
 # --- Evidence set aside, and what doesn't change ----------------------------------------
 
+@pytest.mark.parametrize("seed", range(20))
+def test_orders_against_trying_every_one(seed):
+    rng = random.Random(1200 + seed)
+    n = rng.randint(1, 6)
+    chains = [tuple(sorted(rng.sample(range(n), rng.randint(1, n)))) for _ in range(rng.randint(1, 4))]
+    if seed % 4 == 0:  # they may contradict each other
+        chains.append(tuple(rng.sample(range(n), n)))
+    number: dict[int, int] = {}
+    chains = tuple(tuple(number.setdefault(x, len(number)) for x in chain) for chain in chains)
+    expected = sum(all(order.index(a) < order.index(b) for chain in chains for a, b in itertools.pairwise(chain))
+                   for order in itertools.permutations(range(len(number))))
+    assert posterior_module.orders(chains) == expected
+
+
+def test_orders_of_many_copies_take_little_memory():
+    # 48 cards alike in print, in the sorts of a hand of 8 through 8 discards of 5: 2^48 subsets, few of them reached.
+    hand, chains = list(range(8)), [tuple(range(8))]
+    for i in range(8):
+        hand = [*hand[5:], *range(8 + 5 * i, 13 + 5 * i)]
+        chains.append(tuple(hand))
+    assert posterior_module.orders(tuple(chains)) == 1  # each sort starts with the last one's end
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_uniform_groups_against_every_set(seed, monkeypatch):
+    """`_uniform` says whether each set of the cards a group can be has the same weight, copies counting."""
+    case = random_case(random.Random(1300 + seed), copies=seed % 2 == 0, both=seed % 3 > 0, latent=(1, 3))
+    state = case.state()
+    real = posterior_module._uniform
+
+    def checked(s, slots, values, ids, *rest):
+        answer = real(s, slots, values, ids, *rest)
+        observations, observed, unseen, allowed, _ = rest
+        weights = Counter()
+        for b in posterior_module.summed(observations, observed, unseen, allowed,
+                                         skip=[i for i in s.ids if i not in ids]).branches:
+            weights[frozenset(Counter([*(c for _, c in b.cards), *b.discarded]).items())] += b.weight
+        copies = [s.cards[v] for v in values for _ in range(s.counts[v])]
+        sets = Counter(frozenset(Counter(picked).items()) for picked in itertools.combinations(copies, len(slots)))
+        assert answer == (len({weights[p] / ways for p, ways in sets.items()}) == 1)
+        return answer
+    monkeypatch.setattr(posterior_module, "_uniform", checked)
+    posterior_module.windows(state.observations, state.observed, state.unseen, flipped_by_mark)
+
+
 def test_no_observations_is_todays_odds():
     case = worked_example()
     case.views = {}
