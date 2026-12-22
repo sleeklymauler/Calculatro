@@ -2,9 +2,10 @@
 
 The search is search.py's, in its steps: one task lays it out (`search.plan`), then each choice's odds are a
 task of their own (`search.choice_odds`), as many side by side as there are workers, and the app picks the best
-as they come in (`search.settle`). The answer is the same as from one process: the odds are exact, the best
-choices are all those whose odds equal the best, and a choice is only left out once its upper bound is below
-odds already found, which doesn't depend on the order they're found in.
+as they come in (`search.settle`). Which odds to work out next, and which aren't needed any more, is up to
+`search.Standings`, as in one process. So the answer is the same: the odds are exact, the best choices are all
+those whose odds equal the best (or keeping the hand alone), and a choice is only left out once its bounds say
+it can't be one of them, which doesn't depend on the order they're found in.
 """
 
 import itertools
@@ -60,10 +61,7 @@ class _Spread:
         self.first: Future | None = None
         self.deadline: float | None = None
         self.laid: search.Plan | None = None
-        self.lows: list[Fraction] = []
-        self.highs: list[Fraction] = []
-        self.exact: dict[int, Fraction] = {}
-        self.out: set[int] = set()
+        self.standings: search.Standings | None = None
         self.pace = search.Pace()  # of the choices' tasks
         self.choices: set[Future] = set()  # those tasks, running or waiting
 
@@ -141,127 +139,78 @@ class _Spread:
             self.deadline = (first.started or time.monotonic()) + self.limits.search
         return math.inf if self.deadline is None else self.deadline
 
-    def each(self, wanted: dict[object, tasks.Task]) -> dict[object, object]:
-        """The results of all of `wanted`'s tasks, `most` side by side."""
-        waiting, found = list(wanted), {}
-        self.pace.left = lambda: len(waiting)
-        while waiting or self.flying:
-            while waiting and len(self.flying) < self.most:
-                what = waiting.pop(0)
-                self.start(wanted[what], what)
-            what, result = self.next()
-            if result is MEMORY:
-                waiting.insert(0, what)
-            else:
-                found[what] = result
-        return found
+    def alone(self, task: tasks.Task) -> object:
+        """The result of `task`, with none beside it."""
+        while True:
+            self.start(task, None)
+            _, found = self.next()
+            if found is not MEMORY:
+                return found
 
-    def choice(self, goal: Target | CardQuery, discard: list[int], miss: bool = False) -> tasks.Choice:
-        return tasks.Choice(self.state, goal, discard, self.limits.search, self.number, miss)
+    def choice(self, ask: search.Ask, laid: search.Plan, standings: search.Standings) -> tasks.Choice:
+        hand, js = ask
+        return tasks.Choice(self.state, self.row if hand is None else get_target(hand), laid.discards[js[0]],
+                            self.limits.search, self.number, standings.misses(ask))
 
     # --- The search ----------------------------------------------------------------------------------
 
     def find(self) -> search.Search:
         state, row, seconds = self.state, self.row, self.limits.search
         # The tasks' results are as tasks.py's run functions return them.
-        laid = cast(search.Plan, self.each({None: tasks.SearchPlan(state, row, seconds, self.number)})[None])
-        self.laid = laid
-        count = len(laid.choices)
-        self.lows, self.highs = [Fraction(0)] * count, [Fraction(1)] * count
-        if isinstance(row, CardQuery):  # every choice is worked out
-            found = cast(dict[int, Fraction], self.each({j: self.choice(row, laid.discards[j]) for j in range(count)}))
-            self.exact.update(found)
-            best = max(self.exact.values())
-            return self.settle([j for j in range(count) if self.exact[j] == best], best)
-        keys = laid.keys.get(row.name)
-        if keys is None:
-            # Several hands: each one's odds bound those of any of them (search.best_discards). The choices'
-            # keys for all together are worked out beside them.
-            wanted: dict[object, tasks.Task] = {None: tasks.RelabelKeys(state, row, laid.discards, seconds,
-                                                                      self.number)}
-            for hand in row.hands:
-                for j, key in enumerate(laid.keys[hand]):
-                    wanted.setdefault((hand, key), self.choice(get_target(hand), laid.discards[j]))
-            results = self.each(wanted)
-            keys = cast(list[object], results[None])
-            for j in range(count):
-                each = [cast(Fraction, results[hand, laid.keys[hand][j]]) for hand in row.hands]
-                self.lows[j], self.highs[j] = max(each), min(Fraction(1), sum(each, Fraction(0)))
-        return self.best(keys)
+        laid = self.laid = cast(search.Plan, self.alone(tasks.SearchPlan(state, row, seconds, self.number)))
+        standings = self.standings = laid.standings(row)
+        self.pace.left = standings.left
+        if isinstance(row, CardQuery):
+            keys: list[object] | None = list(range(len(laid.choices)))
+        elif standings.hands:
+            # The choices' keys for all the hands together are worked out beside each one's odds.
+            standings.add_hands(laid.keys)
+            keys = cast(list[object] | None, self.work_out(
+                laid, standings, tasks.RelabelKeys(state, row, laid.discards, seconds, self.number)))
+        else:
+            keys = laid.keys[row.name]
+        if keys is not None:
+            standings.add_row(keys)
+            self.work_out(laid, standings)
+        return search.settle(state, laid, *standings.best(), self.runner.session)
 
-    def best(self, keys: list[object]) -> search.Search:
-        """The exact odds of the choices that could be best, by their upper bounds, highest first."""
-        laid, lows, highs, exact = self.laid, self.lows, self.highs, self.exact
-        assert laid is not None  # laid out by `find`
-        floor = max(lows)
-        best: Fraction | None = None
-        known: dict[object, Fraction | None] = {}  # by key; None for one below 1, with 1 found
-        sharing: dict[object, list[int]] = {}  # the choices waiting for a key's task
-        waiting = sorted(range(len(laid.choices)), key=lambda j: -highs[j])
-
-        def left() -> int:
-            bar = max(floor, best or 0)
-            if bar == 1:
-                return 0  # a miss rules the rest out, and is usually quick to find
-            return len({keys[j] for j in waiting if highs[j] >= bar and lows[j] != highs[j]}
-                       - known.keys() - sharing.keys())
-        self.pace.left = left
-
-        def settled(j: int, p: Fraction | None) -> None:
-            nonlocal best
-            if p is None:
-                self.out.add(j)
-                return
-            exact[j] = p
-            best = p if best is None else max(best, p)
-
-        while waiting or self.flying:
-            bar = max(floor, best or 0)
-            while waiting and len(self.flying) < self.most:
-                j = waiting[0]
-                if highs[j] < bar:
-                    waiting.clear()  # and so are the rest's
-                    break
-                waiting.pop(0)
-                if lows[j] == highs[j]:
-                    settled(j, lows[j])
-                elif keys[j] in known:
-                    settled(j, known[keys[j]])
-                elif keys[j] in sharing:
-                    sharing[keys[j]].append(j)
+    def work_out(self, laid: search.Plan, standings: search.Standings, beside: tasks.Task | None = None) -> object:
+        """Works out all the odds `standings` asks for, `most` side by side, and the task `beside` among them,
+        whose result it returns: None if it was dropped, with the search already settled."""
+        result: object = None
+        while True:
+            while len(self.flying) < self.most:
+                if beside is not None:
+                    self.start(beside, beside)
+                    beside = None
+                elif (ask := standings.next()) is not None:
+                    self.start(self.choice(ask, laid, standings), ask)
                 else:
-                    sharing[keys[j]] = [j]
-                    self.start(self.choice(self.row, laid.discards[j], miss=bar == 1), keys[j])
-                bar = max(floor, best or 0)
+                    break
             if not self.flying:
-                continue
-            key, p = self.next()
-            if p is MEMORY:
-                waiting[:0] = sharing.pop(key)
-                continue
-            known[key] = p = cast(Fraction | None, p)  # a Choice's odds (None for a miss)
-            for j in sharing.pop(key):
-                settled(j, p)
-            # Those whose upper bound is now below the best found can't be best.
-            bar = max(floor, best or 0)
-            late = [future for future, key in self.flying.items() if all(highs[j] < bar for j in sharing[key])]
-            for future in late:
-                del sharing[self.flying[future]]
-            self.drop(late)
-        assert best is not None  # the choice whose low is the floor is settled
-        return self.settle([j for j, p in exact.items() if p == best], best)
-
-    def settle(self, winners: list[int], best: Fraction) -> search.Search:
-        assert self.laid is not None  # laid out by `find`
-        return search.settle(self.state, self.laid, winners, best, self.runner.session)
+                return result
+            what, found = self.next()
+            if isinstance(what, tasks.RelabelKeys):
+                if found is MEMORY:
+                    beside = what
+                else:
+                    result = found
+            elif found is MEMORY:
+                standings.again(cast(search.Ask, what))
+            else:
+                standings.record(cast(search.Ask, what), cast(Fraction | None, found))
+            # What's running may not be needed any more, with what was just found.
+            self.drop([future for future, what in self.flying.items()
+                       if not (standings.undecided() if isinstance(what, tasks.RelabelKeys)
+                               else standings.wanted(cast(search.Ask, what)))])
 
     def estimate(self, stopped: TooSlow) -> search.Search | TooSlow:
         """What the search given up on answers: from estimates of the choices that could be best, if it
         had got as far as its choices."""
-        if self.laid is None:
+        if self.laid is None or self.standings is None:
             return stopped
         seconds = self.limits.search_estimate
         estimated = self.runner.submit(tasks.EstimatedBest(
-            self.state, self.row, self.laid, self.lows, self.highs, self.exact, self.out, seconds, self.number),
+            self.state, self.row, self.laid, self.standings, seconds, self.number),
             self.control, tasks.SEARCH).result()
         return tasks.given_up(stopped, estimated)

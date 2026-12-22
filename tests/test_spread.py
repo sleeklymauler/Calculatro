@@ -4,6 +4,7 @@ test_pool.py has real ones."""
 
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ import pytest
 from calculatro import search, spread, tasks
 from calculatro.cards import parse_query
 from calculatro.engine import Cancelled, Session
+from calculatro.hands import combine, get_target
 from calculatro.worker import MEMORY, TIME, Control, Job, Limits, TooSlow, Watchdog
 from fakes import ThreadRunner
 
@@ -171,3 +173,27 @@ def test_what_a_search_kept_is_dropped_when_its_over():
     assert tasks._kept.shared is kept
     tasks.release(7)
     assert tasks._kept.shared is None
+
+
+@pytest.mark.parametrize("width", [1, 3])
+@pytest.mark.parametrize("hands", [("Straight",), ("Straight", "Straight Flush")])
+def test_a_certain_hand_ends_the_search(monkeypatch, width, hands):
+    """The hand holds a Straight already, so what's running when keeping it turns out certain is dropped: at 1 s
+    for each other choice, the search would take minutes."""
+    slow_choices(monkeypatch, 1.0)
+    state = scenario("8 cards |", "| Straight |", "Four Fingers + Shortcut").state()
+    began = time.monotonic()
+    found = spread.best_discards(ThreadRunner(width), state, combine([get_target(h) for h in hands]), Control())
+    assert found == search.Search([[]], Fraction(1)) and time.monotonic() - began < 1.0
+
+
+def test_a_search_given_up_keeps_the_bounds_it_had_found(monkeypatch):
+    """For several hands, the odds of each are recorded as they come in, for the estimates to start from."""
+    case = scenario("8 cards |", "Flush + Straight", "No jokers")
+    slow_choices(monkeypatch, 0.02)
+    runner = ThreadRunner(2)
+    found = spread.best_discards(runner, case.state(), case.target(), Control(),
+                                 Limits(search=0.6, search_estimate=0.2))
+    assert isinstance(found, search.Search) and found.estimated is not None
+    last = runner.began[-1][1]
+    assert isinstance(last, tasks.EstimatedBest) and any(last.standings.lows)
