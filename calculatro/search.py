@@ -36,9 +36,9 @@ from fractions import Fraction
 from functools import partial
 from itertools import product
 from random import Random
-from time import monotonic
 
 from .cards import CardQuery
+from .clock import monotonic
 from .engine import (
     CancelFlag,
     Cancelled,

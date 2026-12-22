@@ -183,7 +183,8 @@ local function receive_odds(raw)
             tostring(odds.schema), Calculatro.odds_schema))
         return
     end
-    Calculatro.ack_id = odds.id
+    Calculatro.ack_id, Calculatro.heard_at = odds.id, Calculatro.clock
+    if not odds.pending and not odds.partial then Calculatro.answered_id = odds.id end
     Calculatro.newer_release = odds.update  -- on every payload while there's a newer release (release_update)
     if not odds.pending and this_round(odds.id) then Calculatro.odds = merged(odds, Calculatro.odds) end
     Calculatro.receive_search(odds.search)

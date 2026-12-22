@@ -30,7 +30,8 @@ tracked target with the odds for its key ('-' until there are some).
   (`has_discard`), so the panel isn't rebuilt when it arrives.
 - With no reply at all for 2 s it says "Waiting for app", or "App didn't start" if Windows refused the
   start, there was nothing to start, or it has been restarted twice to no avail
-  (`Calculatro.app_failed`).
+  (`Calculatro.app_failed`). It says that too if the app keeps dying after answering `pending`
+  (`Calculatro.app_working`), once it has been restarted twice.
 - Odds from another game session are ignored, and so are those for snapshots taken before the round
   began (`Calculatro.check_round`, on `G.GAME.round`, which the game increments as a blind is
   selected), so the first hand of a blind shows '-' while it's dealt rather than the last round's

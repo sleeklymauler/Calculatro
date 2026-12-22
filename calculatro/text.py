@@ -35,6 +35,11 @@ def summarize(state: GameState) -> str:
 
 
 def _pct(p: Fraction) -> str:
+    """Two decimals, but never rounded to a misleading 0% or 100%, as on the panel (`overlay.percent`)."""
+    if 0 < p < Fraction(1, 10000):
+        return f"{'<0.01%':>7}"
+    if Fraction(9999, 10000) < p < 1:
+        return ">99.99%"
     return f"{float(p) * 100:6.2f}%"
 
 

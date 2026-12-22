@@ -1409,6 +1409,100 @@ def test_answering_app_is_left_alone(lua, tmp_path):
     assert rt.eval("STARTS") == 1
 
 
+def bare_reply(tmp_path, **fields) -> None:
+    """An answer to the mod's latest state, without odds: `pending=True`, say."""
+    payload = {"schema": overlay.SCHEMA, "id": read_state(tmp_path).id, "targets": [], "cards": [], **fields}
+    assert overlay.write(data_dir(tmp_path) / ODDS_FILE, payload)
+
+
+def test_app_that_dies_working_on_a_hand_is_started_again_then_given_up_on(lua, tmp_path):
+    rt, mod = lua
+    mod.launch = rt.execute(COUNT_STARTS)
+    track(lua, targets=("pair",))
+    mod.update(0.5)
+    bare_reply(tmp_path, pending=True)
+    mod.update(0.1)
+    mod.update(80.0)
+    assert rt.eval("STARTS") == 1 and title_message(rt) == "Calculating...@muted"  # it may take this long
+    bare_reply(tmp_path, partial=True)  # some odds: still alive
+    mod.update(0.1)
+    mod.update(80.0)
+    assert rt.eval("STARTS") == 1
+    mod.update(10.0)
+    assert rt.eval("STARTS") == 2
+    bare_reply(tmp_path, pending=True)  # and it dies again
+    mod.update(0.1)
+    mod.update(91.0)
+    assert rt.eval("STARTS") == 3
+    bare_reply(tmp_path, partial=True)
+    mod.update(0.1)
+    assert title_message(rt) == "Calculating...@muted"  # this one may yet do it
+    mod.update(2.0)
+    assert title_message(rt) == "App didn't start@muted"
+    mod.update(91.0)
+    assert rt.eval("STARTS") == 4
+    mod.update(1000.0)
+    assert rt.eval("STARTS") == 4
+    bare_reply(tmp_path)  # all its odds: starts are counted afresh
+    mod.update(0.1)
+    assert mod.restarts == 0 and "App didn't start@muted" not in panel_texts(rt)
+
+
+def test_app_slow_with_one_hand_gets_the_usual_wait_for_the_next(lua, tmp_path):
+    rt, mod = lua
+    mod.launch = rt.execute(COUNT_STARTS)
+    track(lua, targets=("pair",))
+    mod.update(0.5)
+    bare_reply(tmp_path, pending=True)
+    mod.update(0.1)
+    mod.update(60.0)
+    track(lua, targets=("pair", "trips"))
+    mod.update(0.2)
+    mod.update(4.0)
+    assert rt.eval("STARTS") == 1
+    mod.update(1.0)
+    assert rt.eval("STARTS") == 2
+
+
+def test_app_with_no_hand_to_work_on_is_left_alone(lua, tmp_path):
+    """While cards are dealt, or a pack is open, it only says `pending`, however long that lasts."""
+    rt, mod = lua
+    mod.launch = rt.execute(COUNT_STARTS)
+    track(lua, targets=("pair",))
+    rt.execute("G.STATE = G.STATES.HAND_PLAYED or -1")
+    mod.update(0.5)
+    bare_reply(tmp_path, pending=True)
+    for _ in range(10):
+        mod.update(60.0)
+    assert rt.eval("STARTS") == 1
+
+
+def test_app_that_dies_searching_is_started_again(lua, tmp_path):
+    rt, mod = lua
+    mod.launch = rt.execute(COUNT_STARTS)
+    search_ready(lua, tmp_path)
+    assert click(lua, "calculatro_search_Three of a Kind")
+    reply(tmp_path)  # the odds, but not the search's answer
+    mod.update(0.1)
+    started = rt.eval("STARTS")
+    mod.update(80.0)
+    assert message(rt) == "Searching..." and rt.eval("STARTS") == started
+    mod.update(11.0)
+    assert rt.eval("STARTS") == started + 1
+
+
+def test_a_search_after_a_long_idle_starts_nothing(lua, tmp_path):
+    rt, mod = lua
+    mod.launch = rt.execute(COUNT_STARTS)
+    search_ready(lua, tmp_path)
+    mod.update(200.0)
+    started = rt.eval("STARTS")
+    mod.write_snapshot = rt.eval("function() end")  # the file thread writes the request a few frames later
+    assert click(lua, "calculatro_search_Three of a Kind")
+    mod.update(0.1)
+    assert message(rt) == "Searching..." and rt.eval("STARTS") == started
+
+
 def test_no_snapshot_written_is_not_called_calculating(lua, tmp_path):
     # Nothing for the app to answer, which isn't the same as waiting for its answer.
     rt, mod = lua

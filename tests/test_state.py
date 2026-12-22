@@ -462,7 +462,9 @@ def test_missing_file_returns_none(tmp_path):
     b'\xef\xbb\xbf{"schema": 1}',  # a byte order mark
     b'{"blind": "caf\xe9"}',  # not UTF-8
     b"[" * 200_000,  # nested too deep to parse
-], ids=["truncated", "bom", "invalid-utf8", "deep-nesting"])
+    b'{"schema": ' + b"9" * 5000 + b"}",  # more digits than Python makes a number of
+    b'{"schema": %d, "in_run": true, "hand_size": 1%s}' % (SCHEMA, b"0" * 400),  # too large for a float
+], ids=["truncated", "bom", "invalid-utf8", "deep-nesting", "too-many-digits", "huge-number"])
 def test_undecodable_file_reported_once_until_it_changes(tmp_path, capsys, monkeypatch, content):
     path = tmp_path / "state.json"
     path.write_bytes(content)
@@ -528,10 +530,22 @@ def test_newer_schema_suggests_updating_the_app(tmp_path, capsys):
     {"schema": SCHEMA, "in_run": True, "jokers": [{"key": 5}]},
     {"schema": SCHEMA, "in_run": True, "hand": [{"rank": ["Ace"]}]},
     {"schema": SCHEMA, "in_run": True, "unseen": [{"suit": ["Spades"]}]},
+    {"schema": SCHEMA, "in_run": True, "unseen": [{"rank_id": "9"}]},
+    {"schema": SCHEMA, "in_run": True, "unseen": [{"rank_id": 9.5}]},
+    {"schema": SCHEMA, "in_run": True, "unseen": [{"rank_id": float("inf")}]},
+    {"schema": SCHEMA, "in_run": True, "unseen": [{"rank_id": True}]},
+    {"schema": SCHEMA, "in_run": True, "hand": [{"enhancement": {"key": "m_wild"}}]},
+    {"schema": SCHEMA, "in_run": True, "hand": [{"edition": {"foil": True}}]},
+    {"schema": SCHEMA, "in_run": True, "hand": [{"seal": ["Red"]}]},
 ])
 def test_malformed_snapshot_raises(raw):
     with pytest.raises(MalformedState):
         GameState.from_json(raw)
+
+
+def test_a_rank_written_as_a_float_is_made_whole():
+    raw = {"schema": SCHEMA, "in_run": True, "hand": [{"rank_id": 14.0}, {"rank_id": None}]}
+    assert [c.rank_id for c in GameState.from_json(raw).hand] == [14, None]
 
 
 @pytest.mark.parametrize(("raw", "parsed"), [
