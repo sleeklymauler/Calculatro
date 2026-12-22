@@ -29,7 +29,8 @@ syncs `.venv` to `uv.lock` first. These commands work in both PowerShell and Bas
   and `uv run pytest -m perf` (exact results and timings; needs the git-ignored
   `tests/perf/baseline.json`, from `benchmark.py --save`). Run them before and after changing the
   engine or the search. A plain `pytest` checks the exact results of all but the slowest scenarios,
-  without timings. See `docs/performance/README.md`.
+  without timings; `uv run pytest -m slow` checks those (about 40 s on 32 cores), as `fuzz.yml` does weekly.
+  See `docs/performance/README.md`.
 - Install the mod into the game: `powershell -ExecutionPolicy Bypass -File scripts\install_mod.ps1`. Re-run after any change to the Lua.
 - Run by hand: `uv run calculatro watch` (normally the mod starts the app with the game).
 - Debug a state: `uv run calculatro odds [FILE] [--search ROW]` prints a state file's odds as

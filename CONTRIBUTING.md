@@ -86,6 +86,7 @@ Give it a file to read another state, such as the `state.json` from a bug report
 uv run pytest                            # everything but the performance timings and slowest scenarios, one worker per core
 uv run pytest -n0 tests\test_engine.py   # a few tests, without starting the workers
 uv run pytest -m fuzz                    # random states against brute force (--fuzz-seeds N for more)
+uv run pytest -m slow                    # exact results of the slowest performance scenarios
 uv run ruff check .                      # lint (--fix applies the safe fixes)
 uv run ty check                          # type check the app and the test helpers (not test_*.py)
 ```
@@ -103,7 +104,8 @@ The tests cover the app, and run the mod's real Lua (via `lupa`, under both LuaJ
 game: the exported snapshot, the panel and its animation, and a lint of the mod's globals. So most mod changes can be tested without the game, but
 please also try them in game, and on a 16:9 screen if you can, since the panel's layout and shadows aren't covered.
 
-A plain `pytest` also checks the exact results of the performance scenarios, bar the slowest, without timing them.
+A plain `pytest` also checks the exact results of the performance scenarios, bar the slowest, without timing them
+(`pytest -m slow` checks those, and needs no baseline).
 The full performance tests are separate:
 
 ```pwsh

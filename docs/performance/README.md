@@ -149,7 +149,9 @@ busy machine. Don't pass a number of workers with `-n` for them.
 A plain `pytest` (and so CI) checks the exact results without timings
 (`tests/perf/test_expected.py`): every scenario but the slowest, the ones
 in its `SLOW` set, whose mean is 0.5 s or more. Add a new scenario to
-`SLOW` if it's that slow. It also checks that every scenario has an
+`SLOW` if it's that slow. Those are marked `slow`: `uv run pytest -m slow`
+checks their exact results, in parallel and with no baseline, and
+`.github/workflows/fuzz.yml` does so weekly. A plain `pytest` also checks that every scenario has an
 expected result.
 
 The two files are kept apart because only one of them is the same on every
