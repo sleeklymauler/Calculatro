@@ -191,11 +191,15 @@ panel (the `C` hotkey), hides while the card is dragged, and needs no answer fro
   - A pending hand is recorded once it's the same cards in the same order as last frame, in
     `SELECTING_HAND`, under a sort mode the mod knows, with nothing dragged, and its face-up cards in
     order by printed values (a safety net that leaks nothing). A mode change on its own isn't a sort.
+    Nor is a hand recorded with a face-up card the mod can't place: another mod's rank or suit, or either
+    hidden (`has_place`, `hides`).
   - Using a consumable (`PLAY_TAROT`, `G.TAROT_INTERRUPT`) clears the evidence too, since it may have
     changed a face-down card; it takes a fresh sort after. So does a new run, a load or a new round.
   - A face-down card that leaves the hand face up becomes its printed values. One discarded face down
     (in the discard pile with `wheel_flipped`) stays where it was, as `discarded`. One gone anywhere
     else is dropped from the sorts: what's left of a sorted order is still sorted.
+- **Other mods' cards.** While an unseen card is one the mod can't place, there's no box, since any face-down
+  card could be it, and the snapshot sends no observations.
 - **What's possible.** `possible_cards` lists the printed rank and suit pairs in the unseen pool for
   which the other face-down cards can still all be dealt consistently with every sort (a card The Mark
   drew as a face card only a face card, as the engine models them: `Calculatro.marked`). Face-down
@@ -302,6 +306,12 @@ order}, cards = {{query, label, about}}}` on `G.GAME.calculatro`, so the game sa
 new run starts empty (hand names not in `HANDS`, like Royal Flush from older saves, are dropped). The
 snapshot sends them as `tracked` (`GameState.tracked_hands`/`tracked_cards`), and `__main__.tracked`
 validates them (unknown or repeated ones and any past the column limit are skipped).
+
+The game saves a run as each hand starts (`save_run`, from `update_selecting_hand`), and quitting saves
+nothing. So an edit also puts the targets in that last save (`save_targets`: `G.ARGS.save_run`, the game's
+copy of the run) and has the game write it again (`G.FILE_HANDLER`). Nothing else in it changes, so
+Continue still goes back to the start of the hand. It's left alone unless it's this run's (the same seed) and
+already made for this hand (`G.STATE_COMPLETE`); otherwise the next save has the targets anyway.
 
 ### Removing and editing rows
 
@@ -411,7 +421,8 @@ Python's `search_basis` is the one definition of a result still standing: the mo
 The mod applies a reply only if its nonce is the one asked for and the hand is still the same card
 objects in the same order (`receive_search`), selecting the first option (`Calculatro.select`:
 `unhighlight_all`, which leaves Cerulean Bell's forced card selected, then `add_to_highlighted` with
-one click sound). A reply that arrives while it can't search (a Tarot choosing its cards) is kept with
+one click sound). A reply that arrives while it can't search (a Tarot choosing its cards), or once the player
+has changed the selection since asking (`searching.selection`), is kept with
 `index = 0` and selects nothing; the button's next click selects its first option.
 
 Clicking again cycles through the options (`Calculatro.found`) while the hand is the same and it can

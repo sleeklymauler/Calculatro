@@ -7,8 +7,8 @@
 local Calculatro = require('calculatro.core')
 local json = require('calculatro.json')
 local worker = require('calculatro.worker')
-local report = require('calculatro.log').report
 local widgets = require('calculatro.widgets')
+require('calculatro.files')
 require('calculatro.editor')
 require('calculatro.memory')
 require('calculatro.cores')
@@ -94,22 +94,10 @@ function Calculatro.load_settings()
     end
 end
 
--- Saves the settings on the file thread, or here if there isn't one.
-local function save()
-    local text = encode(Calculatro.settings)
-    local thread = worker.start()
-    if thread then
-        thread.requests:push({ settings = text })
-        return
-    end
-    local ok, err = worker.write_file(SETTINGS_FILE, text)
-    if not ok then report('saving settings', 'could not save the settings: ' .. tostring(err)) end
-end
-
 function Calculatro.set_setting(key, value)
     if Calculatro.settings[key] == nil or Calculatro.settings[key] == value then return end
     Calculatro.settings[key] = value
-    save()
+    Calculatro.save_settings(encode(Calculatro.settings))
 end
 
 -- Steps a cycle setting to its next or previous choice (`dir`: 1 or -1),

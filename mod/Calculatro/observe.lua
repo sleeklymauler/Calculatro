@@ -51,9 +51,35 @@ local function sort_key(mode, printed)
     return suit * 100 + printed.rank_id
 end
 
--- A face-up card's entry: what's printed on it.
+-- Whether `card` hides its rank, and its suit: a Stone does both. With Steamodded, other
+-- mods' enhancements, editions and seals can too (`no_rank`, `no_suit`, which `any_suit`
+-- overrides), and it says when a card's front isn't drawn (`front_hidden`).
+local function hides(card)
+    local config = card.config or {}
+    if config.center_key == 'm_stone' or card.front_hidden then return true, true end
+    local no_rank, no_suit, any_suit = false, false, false
+    local function add(object)
+        if not object then return end
+        no_rank, no_suit = no_rank or object.no_rank or false, no_suit or object.no_suit or false
+        any_suit = any_suit or object.any_suit or false
+    end
+    add(config.center)
+    add(card.edition and card.edition.key and G.P_CENTERS and G.P_CENTERS[card.edition.key])
+    add(card.seal and G.P_SEALS and G.P_SEALS[card.seal])
+    return no_rank, no_suit and not any_suit
+end
+
+-- Whether the mod knows where a card sorts by these: not with another mod's rank or suit,
+-- or with either hidden (but for a Stone).
+local function has_place(rank_id, suit)
+    return type(rank_id) == 'number' and rank_id >= 2 and rank_id <= 14 and SUIT_ORDER[suit] ~= nil
+end
+
+-- A face-up card's entry: what's printed on it. nil if the mod doesn't know where it sorts.
 local function printed_values(card)
     if card.config and card.config.center_key == 'm_stone' then return { card = card, stone = true } end
+    local no_rank, no_suit = hides(card)
+    if no_rank or no_suit or not has_place(card.base.id, card.base.suit) then return nil end
     return { card = card, rank_id = card.base.id, suit = card.base.suit }
 end
 
@@ -202,9 +228,14 @@ end
 -- `discarded`: the game doesn't turn it up, and it's still the card that sat
 -- there. One gone anywhere else face down is left out: what's left of a sorted
 -- order is still the sorted order of what's left, so it's true, though it doesn't
--- use all the player saw.
+-- use all the player saw. So is one turned up that the mod can't place.
 local function update_entries(in_hand)
     local changed, in_discard = false, nil
+    local function turned_up(cards, i)
+        local printed = printed_values(cards[i].card)
+        if printed then cards[i] = printed else table.remove(cards, i) end
+        changed = true
+    end
     for _, observation in ipairs(Calculatro.observations) do
         local cards = observation.cards
         for i = #cards, 1, -1 do
@@ -213,8 +244,7 @@ local function update_entries(in_hand)
             if entry.latent then
                 if in_hand[card] then
                     if card.facing ~= 'back' then
-                        cards[i] = printed_values(card)
-                        changed = true
+                        turned_up(cards, i)
                     elseif entry.discarded then
                         entry.discarded = nil
                         changed = true
@@ -227,8 +257,7 @@ local function update_entries(in_hand)
                             changed = true
                         end
                     elseif card.facing ~= 'back' and not in_discard[card] then
-                        cards[i] = printed_values(card)  -- played
-                        changed = true
+                        turned_up(cards, i)  -- played
                     else
                         table.remove(cards, i)
                         changed = true
@@ -245,7 +274,7 @@ end
 
 -- The hand as an observation, or nil if its face-up cards aren't in order for
 -- `mode`, which the events should have ruled out: a check that leaks nothing,
--- as it uses printed values only.
+-- as it uses printed values only. nil too with a face-up card the mod can't place.
 local function observe(cards, mode)
     local entries, last = {}, nil
     for i, card in ipairs(cards) do
@@ -253,6 +282,7 @@ local function observe(cards, mode)
             entries[i] = { card = card, latent = true }
         else
             local printed = printed_values(card)
+            if not printed then return nil end
             local key = sort_key(mode, printed)
             if last and key > last then return nil end
             entries[i], last = printed, key
@@ -475,4 +505,4 @@ function Calculatro.export_observations()
     return out
 end
 
-return { sort_key = sort_key }
+return { sort_key = sort_key, hides = hides, has_place = has_place }

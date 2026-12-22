@@ -14,7 +14,7 @@ require('calculatro.snapshot')
 require('calculatro.panel')
 require('calculatro.widgets')
 
-local sort_key = observe.sort_key
+local sort_key, has_place = observe.sort_key, observe.has_place
 local RANKS, SUITS, SUIT_SYMBOLS = builder.RANKS, builder.SUITS, builder.SUIT_SYMBOLS
 
 -- A search step is one card tried for one face-down card. A hand that uses them
@@ -35,10 +35,13 @@ end
 
 -- The pool's different cards as printed, with how many of each: {rank_id, suit,
 -- stone, face, count}. Copies count as one candidate each; enhancements don't matter here.
+-- nil if there's one the mod doesn't know the place of in a sort (another mod's suit, say):
+-- any face-down card could be it, and the hint can't show it.
 local function candidates()
     local list, by_key = {}, {}
     for _, info in ipairs(Calculatro.unseen_pool()) do
         local stone = info.enhancement == 'm_stone'
+        if not (stone or has_place(info.rank_id, info.suit)) then return nil end
         local key = stone and 'stone' or (info.rank_id .. info.suit)
         local c = by_key[key]
         if not c then
@@ -82,7 +85,8 @@ end
 
 -- What `card`, face down in an observation, can be: the entries of candidates()
 -- it can be the printed values of, with the other face-down cards all getting a
--- different pool card consistent with what was seen. nil if nothing shows it.
+-- different pool card consistent with what was seen. nil if nothing shows it, or the
+-- pool has a card the mod can't place (candidates).
 --
 -- Those discarded face down since are dealt like the ones in hand: where they were
 -- still says what they are. Face-down cards not in an observation always fit: they
@@ -109,6 +113,7 @@ function Calculatro.possible_cards(card)
     -- Highest first in the first sort, so the search mostly finds a way at once. Each
     -- candidate keeps its key in each mode, by the mode's name, for the search.
     local all = candidates()
+    if not all then return nil end
     for _, value in ipairs(all) do
         for _, o in ipairs(observations) do value[o.mode] = sort_key(o.mode, value) end
     end

@@ -84,7 +84,9 @@ itself (`Calculatro.replace_file`, `read_odds`).
 
 The player's settings ([panel.md](panel.md#settings)) are kept in `settings.json`, which only
 the mod uses. It's read once as the mod starts, before the thread does, and written on the thread
-(its newest settings, in the same pass as the newest snapshot), or by the mod itself without one. The
+(its newest settings, in the same pass as the newest snapshot), or by the mod itself without one: to a
+`.tmp` moved over it, like the state. The mod keeps what it handed over until the thread says it's written
+(`Calculatro.saving`), and writes it itself if the thread stops first. The
 app learns the three it needs, "Memory limit", "Cores used" and "Check for updates", from the snapshot
 (`memory_gb`, `cores`, `update_check`).
 
@@ -429,7 +431,9 @@ may be the last session's file, which the app replaces once it answers, so it's 
   "Check for updates" on ([Checking for a new release](#checking-for-a-new-release)). The mod keeps the last
   payload's (`Calculatro.newer_release`), and shows only a version of three numbers, and only while the
   setting is on (`Calculatro.release_update`).
-- The snapshot also sends `select_limit` (`G.hand.config.highlighted_limit`) and the latest `search`
+- The snapshot also sends `select_limit`, the most cards a discard may have
+  (`G.hand.config.highlighted_limit`, or if lower Steamodded's `discard_limit`, or its `play_limit` with no
+  discards left, from `G.GAME.starting_params`) and the latest `search`
   request; the odds file's `search` answers it ([panel.md](panel.md#best-discard-button)).
 - Every snapshot, in a run or not, sends `memory_gb`, the "Memory limit" setting as the panel shows it
   (`Calculatro.memory_gb`: already no more than half the computer's memory). Anything but a whole
@@ -440,9 +444,12 @@ may be the last session's file, which the app replaces once it answers, so it's 
 - Empty Lua tables can arrive as `{}` rather than `[]`; the encoder tags arrays with an `ARRAY`
   metatable, and `state._cards` also handles it.
 - Card fields mirror Balatro internals: `rank_id` 2..14 (Ace=14), `enhancement` is the center key
-  (`m_stone`, `m_wild`, `c_base`, ...).
+  (`m_stone`, `m_wild`, `c_base`, ...). A card that hides its rank or suit is sent without it (`observe.hides`): a
+  Stone, or with Steamodded another mod's enhancement, edition or seal with `no_rank` or `no_suit`, or a
+  card whose front isn't drawn (`front_hidden`).
 - `observations` (whatever the "Face-down hints" setting, which is only the hint's; `[]` under The
-  Mark with the `flipped_cards` modifier) is every sort of the hand
+  Mark with the `flipped_cards` modifier, or while an unseen card is another mod's whose place in a sort
+  isn't known) is every sort of the hand
   seen this round, in the order recorded, where a mode may repeat (a draw re-sorts the hand, but an
   earlier sort is still true of the cards in it), less those `observe.lua`'s `prune` drops as saying
   nothing more, from `Calculatro.export_observations`: each card an `id` and one of
