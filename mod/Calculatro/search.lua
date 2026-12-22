@@ -32,6 +32,14 @@ local function selection(cards)
     return out
 end
 
+local function same_indices(a, b)
+    if type(a) ~= 'table' or #a ~= #b then return false end
+    for i, index in ipairs(b) do
+        if a[i] ~= index then return false end
+    end
+    return true
+end
+
 local function is_selected(option, cards)
     local chosen = {}
     for _, i in ipairs(option) do chosen[cards[i + 1]] = true end
@@ -79,7 +87,8 @@ function Calculatro.search(key)
     Calculatro.found = nil
     Calculatro.search_nonce = Calculatro.search_nonce + 1
     Calculatro.request = { key = key, nonce = Calculatro.search_nonce }
-    Calculatro.searching = { key = key, nonce = Calculatro.search_nonce, hand = hand_cards() }
+    local hand = hand_cards()
+    Calculatro.searching = { key = key, nonce = Calculatro.search_nonce, hand = hand, selection = selection(hand) }
     Calculatro.elapsed = Calculatro.interval  -- send it with the next frame's snapshot
 end
 
@@ -107,10 +116,7 @@ end
 local function same_options(a, b)
     if type(a) ~= 'table' or #a ~= #b then return false end
     for i, option in ipairs(b) do
-        if type(a[i]) ~= 'table' or #a[i] ~= #option then return false end
-        for j, index in ipairs(option) do
-            if a[i][j] ~= index then return false end
-        end
+        if not same_indices(a[i], option) then return false end
     end
     return true
 end
@@ -120,8 +126,9 @@ end
 -- it was worked out from has changed (a Tarot changed a card, a joker was
 -- sold), so its options are dropped and the button asks again. A reply that
 -- arrives while the cards can't be selected for a discard (a Tarot is choosing
--- its cards) is kept without selecting anything (index 0), and the button's
--- next click selects its first option. A search the app gave up on (its
+-- its cards), or after the player has changed the selection, is kept without
+-- selecting anything (index 0), and the button's next click selects its first
+-- option. A search the app gave up on (its
 -- `mark`) has no options, and is kept as `gave_up` with the selection then,
 -- for the title row; the button asks again, and the app answers at once. One
 -- it gave up on but answered from estimates has options and a mark with a
@@ -147,7 +154,7 @@ function Calculatro.receive_search(reply)
         return
     end
     if #options == 0 then return end
-    local apply = Calculatro.can_search()
+    local apply = Calculatro.can_search() and same_indices(selection(searching.hand), searching.selection)
     Calculatro.found = { key = searching.key, nonce = searching.nonce, options = options,
                          index = apply and 1 or 0, hand = searching.hand,
                          estimated = mark and mark.how and mark or nil,

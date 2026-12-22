@@ -22,6 +22,7 @@ local Calculatro = {
     write_failures = 0,  -- snapshots in a row that couldn't be written
     worker = nil,    -- the files' thread (worker.lua); false if it can't run
     writing = nil,   -- id of the last snapshot handed to it
+    saving = nil,    -- the settings (as text) handed to it, until it has written them
     changed_at = 0,  -- clock when it was written
     ack_id = nil,    -- id the odds file last answered (pending or done)
     answered_id = nil,  -- id it last answered with all its odds
@@ -64,7 +65,7 @@ local Calculatro = {
     -- options the last reply found, which the search button cycles through.
     search_nonce = 0,
     request = nil,   -- {key, nonce}, until it's answered or dropped
-    searching = nil, -- {key, nonce, hand = the hand's cards when it was asked for}
+    searching = nil, -- {key, nonce, hand = the hand's cards when it was asked for, selection = those selected}
     found = nil,     -- {key, nonce, options = {{hand indices, 0-based}, ...}, index, hand}
 }
 

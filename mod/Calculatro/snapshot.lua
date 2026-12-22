@@ -2,7 +2,7 @@ local Calculatro = require('calculatro.core')
 local json = require('calculatro.json')
 local report = require('calculatro.log').report
 require('calculatro.tracked')
-require('calculatro.observe')
+local observe = require('calculatro.observe')
 require('calculatro.memory')
 require('calculatro.cores')
 
@@ -75,12 +75,13 @@ local function card_info(card, hide, in_hand)
         return { hidden = true, marked = Calculatro.marked(card) or nil, highlighted = highlighted, forced = forced }
     end
     local enhancement = card.config and card.config.center_key or nil  -- 'c_base', 'm_stone', 'm_wild', ...
-    -- A Stone card shows no rank or suit, so its base card isn't exported.
-    local base = enhancement ~= 'm_stone' and card.base or nil
+    -- A Stone card shows no rank or suit, so they aren't exported.
+    local no_rank, no_suit = observe.hides(card)
+    local base = card.base or {}
     return {
-        rank = base and base.value,   -- '2'..'10', 'Jack', 'Queen', 'King', 'Ace'
-        rank_id = base and base.id,   -- 2..14 (Ace = 14)
-        suit = base and base.suit,    -- 'Spades', 'Hearts', 'Clubs', 'Diamonds'
+        rank = not no_rank and base.value or nil,   -- '2'..'10', 'Jack', 'Queen', 'King', 'Ace'
+        rank_id = not no_rank and base.id or nil,   -- 2..14 (Ace = 14)
+        suit = not no_suit and base.suit or nil,    -- 'Spades', 'Hearts', 'Clubs', 'Diamonds'
         enhancement = enhancement,
         edition = card.edition and card.edition.type or nil,
         seal = card.seal,
@@ -131,6 +132,16 @@ local function unseen_pool()
 end
 Calculatro.unseen_pool = unseen_pool
 
+-- What the hand's order showed of its face-down cards, or nothing while an unseen card's
+-- place in a sort isn't known (another mod's suit, say): the app takes the cards in a sort
+-- to be ones it can place.
+local function observations(unseen)
+    for _, info in ipairs(unseen) do
+        if info.enhancement ~= 'm_stone' and not observe.has_place(info.rank_id, info.suit) then return array() end
+    end
+    return Calculatro.export_observations()
+end
+
 -- What a card counts as in check_unseen: as printed, so copies match each other.
 local function pool_key(info)
     if info.enhancement == 'm_stone' then return 'stone' end
@@ -180,6 +191,17 @@ function Calculatro.check_unseen()
     end
 end
 
+-- The most cards a discard may have. The game's only limit is how many can be selected.
+-- Steamodded has one for discards and one for hands played too, and lets more than either be
+-- selected. A search is for a discard while there are any left, else for a hand played as one.
+local function select_limit(round)
+    local limit, params = G.hand.config.highlighted_limit or 5, G.GAME.starting_params or {}
+    if (round.discards_left or 0) > 0 then
+        return math.min(limit, math.max(params.discard_limit or limit, 0))
+    end
+    return math.min(limit, math.max(params.play_limit or limit, 1))
+end
+
 local function state_name(state)
     if G.STATES then
         for name, v in pairs(G.STATES) do if v == state then return name end end
@@ -205,6 +227,7 @@ function Calculatro.snapshot()
         end
     end
     jokers = sorted_cards(jokers)
+    local unseen = unseen_pool()
     local t = Calculatro.tracked()
     local tracked = { hands = array(), cards = array() }
     for i, h in ipairs(t.hands) do tracked.hands[i] = h end
@@ -220,15 +243,14 @@ function Calculatro.snapshot()
         blind_disabled = G.GAME.blind and G.GAME.blind.disabled and true or false,
         hands_played = round.hands_played or 0,
         hand = area_cards(G.hand, true),
-        unseen = unseen_pool(),
+        unseen = unseen,
         discard = area_cards(G.discard),
         jokers = jokers,
         dna_copies = dna_copies(),
         tracked = tracked,
-        select_limit = G.hand.config.highlighted_limit or 5,
+        select_limit = select_limit(round),
         search = Calculatro.request,
-        -- What the hand's order showed of its face-down cards.
-        observations = Calculatro.export_observations(),
+        observations = observations(unseen),
         -- The "Memory limit" setting as it applies here (memory.lua), for the app's memory limit.
         memory_gb = Calculatro.memory_gb(),
         -- The "Cores used" setting as it applies here (cores.lua): 0 for the app to choose.

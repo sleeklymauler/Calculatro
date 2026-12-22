@@ -728,3 +728,38 @@ def test_which_card_is_face_down_changes_nothing_shown(lua):
         return text
 
     assert shown("8C", "8S") == shown("8S", "8C") == "8 @light|[ui_1 3,1]|[ui_1 2,1]"
+
+
+# --- Other mods' cards --------------------------------------------------------
+
+def test_no_hint_while_an_unseen_card_has_another_mods_suit_or_rank(game):
+    down = game.card("8C", "back")
+    odd = game.make(8, "Stars")
+    game.deal([game.card("9H"), down, game.card("7D")], [game.card("8S"), odd])
+    game.hover(down)
+    assert game.possible(down) is None and game.hint() is None
+    assert len(game.mod.export_observations()) == 1  # what was seen is kept, but not sent
+    assert len(game.mod.snapshot().observations) == 0
+    for rank, suit in ((15, "Spades"), (None, "Spades"), (8, None)):
+        odd.base.id, odd.base.suit = rank, suit
+        assert game.possible(down) is None
+    odd.base.id, odd.base.suit = 2, "Spades"
+    assert game.possible(down) == {(8, "Clubs"), (8, "Spades")}
+    assert len(game.mod.snapshot().observations) == 1
+
+
+def test_a_sort_with_a_face_up_card_the_mod_cannot_place_is_not_recorded(game):
+    down = game.card("8C", "back")
+    odd = game.make(10, "Stars")
+    game.deal([odd, down, game.card("7D")], [game.card("8S")])
+    assert game.sorts() == [] and game.possible(down) is None
+
+
+def test_a_face_down_card_turned_up_as_another_mods_leaves_the_sorts(game):
+    down, odd = game.card("8C", "back"), game.make(8, "Stars", "back")
+    high, low = game.card("9H"), game.card("7D")
+    game.deal([high, odd, down, low], [game.card("8S")])
+    game.flip(odd)
+    game.frame()
+    [sort] = game.sorts()
+    assert len(sort.cards) == 3 and game.possible(down) == {(8, "Clubs"), (8, "Spades")}

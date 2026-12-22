@@ -49,11 +49,12 @@ local function setup()
         return out
     end
     local dir = love.filesystem.getSaveDirectory() .. '/'
-    local tmp = STATE_FILE .. '.tmp'
-    return function(json)
-        local ok, err = write_file(tmp, json)
+    -- Writes a file beside `name`, then puts it in its place, so there's never half a file there.
+    return function(name, text)
+        local tmp = name .. '.tmp'
+        local ok, err = write_file(tmp, text)
         if not ok then return false, tostring(err) end
-        if ffi.C.MoveFileExW(wide(dir .. tmp), wide(dir .. STATE_FILE), 1) ~= 0 then return true end
+        if ffi.C.MoveFileExW(wide(dir .. tmp), wide(dir .. name), 1) ~= 0 then return true end
         return false, string.format('MoveFileExW error %d', tonumber(ffi.C.GetLastError()))
     end
 end
@@ -75,11 +76,11 @@ local function run()
             job = requests:pop()
         end
         if settings then
-            local done, ok, err = pcall(write_file, SETTINGS_FILE, settings)
-            if not (done and ok) then results:push({ settings_failed = tostring(done and err or ok) }) end
+            local done, ok, err = pcall(write, SETTINGS_FILE, settings)
+            results:push({ settings = settings, ok = done and ok or false, err = tostring(done and err or ok) })
         end
         if snapshot then
-            local done, ok, err = pcall(write, snapshot.json)
+            local done, ok, err = pcall(write, STATE_FILE, snapshot.json)
             results:push({ id = snapshot.id, ok = done and ok or false, err = tostring(done and err or ok) })
         end
         local done, odds = pcall(love.filesystem.read, ODDS_FILE)

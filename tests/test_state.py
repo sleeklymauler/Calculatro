@@ -1073,3 +1073,95 @@ def test_snapshot_dna_copies_hide_the_order_of_face_down_jokers(lua, jokers):
     items = ", ".join(f"{{config = {{center_key = '{key}'}}, facing = 'back'}}" for key in jokers)
     rt.execute(f"G.jokers.cards = {{{items}}}")
     assert snapshot_json(lua)["dna_copies"] == 1
+
+
+# --- The run's save -----------------------------------------------------------
+
+SAVED_RUN = """
+G.GAME.pseudorandom = {seed = 'ABC'}
+G.STATE_COMPLETE = true
+G.FILE_HANDLER = {}
+G.ARGS = {save_run = {STATE = 1, GAME = {pseudorandom = {seed = 'ABC'}, dollars = 4}}}
+"""
+
+
+def saved_hands(rt) -> list[str] | None:
+    saved = rt.eval("G.ARGS.save_run.GAME.calculatro")
+    return saved and list(saved.hands.values())
+
+
+def test_targets_edited_after_the_hands_save_are_saved_with_it(lua):
+    rt, mod = lua
+    rt.execute(SAVED_RUN)
+    mod.toggle_hand("Pair")
+    assert saved_hands(rt) == ["Pair"]
+    assert rt.eval("G.FILE_HANDLER.run and G.FILE_HANDLER.update_queued")
+    assert rt.eval("G.ARGS.save_run.GAME.dollars") == 4  # the rest of the save as it was
+
+    def queued_by(edit, *args):
+        rt.execute("G.FILE_HANDLER = {}")
+        edit(*args)
+        return rt.eval("G.FILE_HANDLER.run") is True
+    assert queued_by(mod.add_card, "no face", "Face card: none")
+    assert queued_by(mod.replace_card, "no face", "no queen", "Queen: none")
+    assert rt.eval("G.ARGS.save_run.GAME.calculatro.cards[1].query") == "no queen"
+    assert queued_by(mod.remove_card, "no queen") and queued_by(mod.remove_hand, "Pair")
+    assert saved_hands(rt) == [] and rt.eval("#G.ARGS.save_run.GAME.calculatro.cards") == 0
+    assert not queued_by(mod.remove_hand, "Pair")  # nothing changed
+    # A copy: later changes to the run don't reach a save that's being written.
+    assert not rt.eval("rawequal(G.ARGS.save_run.GAME.calculatro, G.GAME.calculatro)")
+
+
+@pytest.mark.parametrize("change", [
+    "G.STATE_COMPLETE = false",  # the hand's own save is still to come
+    "G.STATE = G.STATES.DRAW_TO_HAND",
+    "G.F_NO_SAVING = true",
+    "G.ARGS.save_run.GAME.pseudorandom.seed = 'XYZ'",  # another run's
+    "G.ARGS.save_run.GAME.pseudorandom = nil",
+])
+def test_targets_leave_a_save_that_is_not_this_hands_alone(lua, change):
+    rt, mod = lua
+    rt.execute(SAVED_RUN + change)
+    mod.toggle_hand("Pair")
+    assert saved_hands(rt) is None and rt.eval("G.FILE_HANDLER.run") is None
+    assert list(mod.tracked().hands.values()) == ["Pair"]
+
+
+# --- Other mods, through Steamodded -------------------------------------------
+
+@pytest.mark.parametrize(("discards", "params", "limit"), [
+    (3, "nil", 5),  # the base game has no such limits
+    (3, "{discard_limit = 3, play_limit = 5}", 3),
+    (3, "{discard_limit = 5, play_limit = 2}", 5),
+    (3, "{discard_limit = -1, play_limit = 5}", 0),
+    (0, "{discard_limit = 3, play_limit = 4}", 4),  # a hand played as a discard
+    (0, "{discard_limit = 3, play_limit = 0}", 1),
+    (3, "{discard_limit = 7, play_limit = 5}", 5),  # no more than can be selected
+])
+def test_snapshot_sends_the_discard_limit(lua, discards, params, limit):
+    rt, _ = lua
+    rt.execute(f"G.GAME.current_round.discards_left = {discards}; G.GAME.starting_params = {params}")
+    assert GameState.from_json(snapshot_json(lua)).select_limit == limit
+
+
+@pytest.mark.parametrize(("change", "shown"), [
+    ("card.config.center = {no_rank = true}", {"suit"}),
+    ("card.config.center = {no_suit = true}", {"rank", "rank_id"}),
+    ("card.config.center = {no_rank = true, no_suit = true}", set()),
+    ("card.config.center = {no_suit = true}; card.seal = 'any'", {"rank", "rank_id", "suit"}),
+    ("card.seal = 'blank'", {"rank", "rank_id"}),
+    ("card.edition = {type = 'odd', key = 'e_odd'}", {"suit"}),
+    ("card.front_hidden = true", set()),
+    ("card.config.center = {}", {"rank", "rank_id", "suit"}),
+])
+@pytest.mark.parametrize("area", ["hand", "deck"])
+def test_ranks_and_suits_other_mods_hide_are_not_sent(lua, area, change, shown):
+    rt, _ = lua
+    rt.execute(f"""G.P_CENTERS = {{e_odd = {{no_rank = true}}}}
+                   G.P_SEALS = {{any = {{any_suit = true}}, blank = {{no_suit = true}}}}
+                   local card = G.{area}.cards[1]
+                   card.config.center_key = 'm_other'; {change}""")
+    data = snapshot_json(lua)
+    [card] = [c for c in data["hand"] + data["unseen"] if c.get("enhancement") == "m_other"]
+    assert {k for k in ("rank", "rank_id", "suit") if k in card} == shown
+    GameState.from_json(data)

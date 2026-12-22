@@ -139,7 +139,8 @@ popup says "Too slow". A value without an asterisk is always exact.
 ### Best discard
 
 The green magnifier on a row (target hands, "Any target" and card counts) finds the discard with the best odds
-for that row and selects it in your hand. The title row says "Searching..." while it looks.
+for that row and selects it in your hand. The title row says "Searching..." while it looks. If you change your
+selection in the meantime, it's left as it is, and clicking the magnifier again selects the discard it found.
 
 <img width="426" height="240" alt="calculatro_best_discard" src="https://github.com/user-attachments/assets/b5491347-18ff-43f9-a4b7-1f566757ebb6" />
 

@@ -8,6 +8,7 @@ require('calculatro.search')
 local encode, decode = json.encode, json.decode
 local report = log.report
 local DATA_DIR, STATE_FILE, ODDS_FILE = worker.DATA_DIR, worker.STATE_FILE, worker.ODDS_FILE
+local SETTINGS_FILE = worker.SETTINGS_FILE
 
 ---------------------------------------------------------------------------
 -- Files
@@ -61,10 +62,32 @@ function Calculatro.replace_file(from, to)
     return false, string.format('MoveFileExW error %d', tonumber(ffi.C.GetLastError()))
 end
 
-local function write_state(json)
-    local ok, err = worker.write_file(STATE_FILE .. '.tmp', json)
+-- Writes a file beside `name`, then puts it in its place, so there's never half a file there.
+local function write_whole(name, text)
+    local ok, err = worker.write_file(name .. '.tmp', text)
     if not ok then return false, err end
-    return Calculatro.replace_file(STATE_FILE .. '.tmp', STATE_FILE)
+    return Calculatro.replace_file(name .. '.tmp', name)
+end
+
+local function settings_failed(err)
+    report('saving settings', 'could not save the settings: ' .. tostring(err))
+end
+
+local function write_settings(text)
+    local ok, err = write_whole(SETTINGS_FILE, text)
+    if not ok then settings_failed(err) end
+end
+
+-- Saves the settings, as `text`, on the file thread, or here if there isn't one. They're
+-- kept (`saving`) until the thread has written them, in case it stops first (check_worker).
+function Calculatro.save_settings(text)
+    local thread = worker.start()
+    if thread then
+        Calculatro.saving = text
+        thread.requests:push({ settings = text })
+    else
+        write_settings(text)
+    end
 end
 
 -- Creates the data folder, run once as the mod starts: the app, started next,
@@ -107,7 +130,7 @@ function Calculatro.write_snapshot()
         Calculatro.last_json, Calculatro.writing = json, id
         return
     end
-    local ok, err = write_state(tagged)
+    local ok, err = write_whole(STATE_FILE, tagged)
     if ok then
         Calculatro.last_json = json
         write_succeeded(id)
@@ -209,8 +232,12 @@ function Calculatro.check_worker()
             receive_odds(result.odds)
         elseif result.failed then
             report('the file thread', 'the file thread stopped: ' .. result.failed)
-        elseif result.settings_failed then
-            report('saving settings', 'could not save the settings: ' .. result.settings_failed)
+        elseif result.settings then
+            if not result.ok then
+                settings_failed(result.err)
+            elseif result.settings == Calculatro.saving then
+                Calculatro.saving = nil
+            end
         elseif result.ok then
             write_succeeded(result.id)
         elseif result.id == Calculatro.writing then
@@ -220,6 +247,9 @@ function Calculatro.check_worker()
     end
     if not thread.thread:isRunning() then
         Calculatro.worker, Calculatro.last_json = false, nil
+        local unsaved = Calculatro.saving
+        Calculatro.saving = nil
+        if unsaved then write_settings(unsaved) end
     end
 end
 
