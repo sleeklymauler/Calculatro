@@ -247,7 +247,9 @@ odds file. With 1, there are no workers and the app is as described above (`pool
 - **How many.** `process.cores_used` turns the setting into a number: Auto is `process.auto_cores`, and
   a number is held to one fewer than the cores in the app's affinity mask (`process.usable_cores`).
   Each state resizes the pool (`ProcessRunner.resize`). Workers are started at the first state, which
-  the mod writes at the main menu, and take about 0.3 s between them. The setting is part of neither
+  the mod writes at the main menu, and take about 0.3 s between them. When the pool shrinks, a busy
+  worker ends after its task. With the setting at 1, a new task runs in the app, and the workers still busy
+  run the tasks already waiting before they end. The setting is part of neither
   `odds_basis` nor `search_basis`, so changing it keeps what's worked out.
 - **A worker** (`pool._serve`) runs one task at a time on its main thread, with its own
   `engine.Session`, caches and `Watchdog` (time limits only). A listener thread reads the app's

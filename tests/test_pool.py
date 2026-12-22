@@ -392,6 +392,99 @@ def test_quick_work_takes_a_worker_from_a_search_spread_over_them_all(workers):
     assert exact.wait(5) and made.runner._deaths == 0 and len(made.pids()) == 2
 
 
+def occupy(made: Pool, what: str = "wait", **kwargs) -> list[Job]:
+    """A job on each of the pool's two workers, until it's cancelled."""
+    busy = [Job(lambda control, n=n: made.run(Do(what, 60, row=f"busy{n}", arg2=n, **kwargs), control,
+                                              tasks.SEARCH)) for n in range(2)]
+    wait_for(lambda: all(w.entry for w in made.runner._workers))
+    return busy
+
+
+@windows
+def test_tasks_waiting_when_the_cores_are_set_to_1_still_run(workers):
+    """By the workers there are, which end once nothing waits."""
+    made = workers()
+    before, busy = made.pids(), occupy(made)
+    waiting = [Job(lambda control, n=n: made.run(Do("pid", row=f"w{n}"), control)) for n in range(3)]
+    wait_for(lambda: len(made.runner._waiting) == 3)
+    made.runner.resize(1)
+    assert made.run(Do("pid")) == os.getpid()  # a new task doesn't join them
+    busy[0].cancel()
+    assert all(job.wait(5) for job in waiting)
+    assert {job.result() for job in waiting} <= before
+    wait_for(lambda: len(made.pids()) == 1)  # the other is still busy
+    busy[1].cancel()
+    wait_for(lambda: not made.pids())
+    assert made.runner._deaths == 0 and made.logged == []
+
+
+@windows
+def test_quick_work_still_takes_a_worker_from_a_search_when_the_cores_are_set_to_1(workers):
+    made = workers()
+    before, searching = made.pids(), occupy(made, search=1)
+    quick = Job(lambda control: made.run(Do("pid", row="q"), control, tasks.QUICK))
+    wait_for(lambda: made.runner._waiting)
+    made.runner.resize(1)
+    assert quick.wait(5) and quick.result() in before
+    wait_for(lambda: all(w.entry for w in made.runner._workers) and not made.runner._waiting)
+    assert not any(job.wait(0) for job in searching)  # the one stopped for it is running again
+    for job in searching:
+        job.cancel()
+    wait_for(lambda: not made.pids())
+
+
+@windows
+def test_a_waiting_task_gets_a_worker_when_the_last_one_ending_dies(workers):
+    made = workers()
+    before, busy = made.pids(), occupy(made)
+    dying = [Job(lambda control, n=n: made.run(Do("die", row=f"d{n}"), control)) for n in range(2)]
+    wait_for(lambda: len(made.runner._waiting) == 2)
+    last = Job(lambda control: made.run(Do("pid", row="last"), control, tasks.EXACT))
+    wait_for(lambda: len(made.runner._waiting) == 3)
+    made.runner.resize(1)
+    for job in busy:
+        job.cancel()
+    assert last.wait(10) and last.result() not in before | {os.getpid()}
+    for job in dying:
+        with pytest.raises(WorkerDied):
+            job.result()
+    wait_for(lambda: not made.pids())
+
+
+@windows
+def test_a_task_submitted_as_the_workers_end_runs_in_process(workers):
+    """The setting changes between `submit` finding workers and queueing the task."""
+    made = workers()
+
+    class Attached(Control):
+        def attach(self, *args):
+            made.runner.resize(1)
+            return super().attach(*args)
+
+    job = Job(lambda control: made.run(Do("pid"), Attached()))
+    assert job.wait(5) and job.result() == os.getpid()
+
+
+@windows
+@pytest.mark.parametrize("ending", ["fall back", "close"])
+def test_a_task_stopped_to_make_room_fails_if_the_workers_end_first(workers, monkeypatch, ending):
+    """It would wait its turn again, but nothing is left to run it."""
+    monkeypatch.setattr(pool, "CANCEL_GRACE", 60)
+    made = workers()
+    searching = occupy(made, "hang", search=1)
+    quick = Job(lambda control: made.run(Do("pid", row="q"), control, tasks.QUICK))
+    wait_for(lambda: any(w.entry and w.entry.moved for w in made.runner._workers))
+    if ending == "close":
+        made.runner.close()
+    else:
+        with made.runner._lock:
+            made.runner._fall_back("Trying it.")
+    for job in [*searching, quick]:
+        assert job.wait(5)
+        with pytest.raises(WorkerDied):
+            job.result()
+
+
 @windows
 def test_a_search_spread_over_workers_matches_the_apps_own_and_frees_what_they_kept(workers):
     made = workers(3)
