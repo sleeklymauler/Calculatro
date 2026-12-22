@@ -29,7 +29,7 @@ local ui_children = require('calculatro.uibox').ui_children
 Calculatro.observations = {}
 -- Goes up whenever the observations change.
 Calculatro.observed = 0
--- For each face-down card in hand or discarded face down this round: whether The Mark
+-- For each card in hand or discarded that's been face down since it was drawn: whether The Mark
 -- drew it as a face card (`marked`), so that it's known to be one. Pareidolia makes it
 -- draw every card face down, so what's known of a card depends on whether it was held
 -- when that card was drawn, not now. Worked out from public things only, never from
@@ -304,12 +304,16 @@ end
 -- Notes the rule each face-down card in hand was drawn under, the first frame it's seen
 -- face down (Blind:stay_flipped decides as it's drawn, in the event that puts it in the
 -- hand), and forgets a card once it's turned up. One discarded face down keeps its mark.
+-- A Tarot (Strength, say) turns a face-down card up, changes it and turns it back down, so
+-- it may not be a face card any more. The game clears wheel_flipped as a card is turned up
+-- and sets it only on a draw, so a face-down card without it has been turned up since. That's
+-- saved with the run, and says nothing the player didn't see.
 -- A run continued from a save starts with the rule then. A card drawn in the very frame
 -- Pareidolia is sold or gained could be noted under the other rule.
 local function note_marks(cards)
     local marks, faces = Calculatro.marks, nil
     for _, card in ipairs(cards) do
-        if card.facing == 'back' then
+        if card.facing == 'back' and card.ability and card.ability.wheel_flipped then
             if marks[card] == nil then
                 if faces == nil then faces = mark_flips_faces() end
                 marks[card] = faces

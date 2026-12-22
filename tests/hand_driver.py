@@ -4,9 +4,17 @@ and the observations the mod keeps of the hand's sorts."""
 from panel_driver import TEXTS
 
 SETUP = r"""
-function make_card(id, suit, facing, center)
+function make_card(id, suit, facing, center)  -- one face down was drawn so, as CardArea:emplace marks it
   return {base = {id = id, value = tostring(id), suit = suit}, config = {center_key = center or 'c_base'},
-          ability = {}, facing = facing or 'front', states = {hover = {}, drag = {}}}
+          ability = {wheel_flipped = facing == 'back' or nil}, facing = facing or 'front',
+          states = {hover = {}, drag = {}}}
+end
+function flip_card(card)  -- as Card:flip
+  if card.facing == 'front' then
+    card.facing = 'back'
+  else
+    card.facing, card.ability.wheel_flipped = 'front', nil
+  end
 end
 function make_buttons()
   RANK_BUTTON = {UIT = 'C', config = {button = 'sort_hand_value'}}
@@ -45,6 +53,11 @@ class Game:
         rank = {"T": 10, "J": 11, "Q": 12, "K": 13, "A": 14}.get(text[0]) or int(text[0])
         suit = {"S": "Spades", "H": "Hearts", "C": "Clubs", "D": "Diamonds"}[text[1]]
         return self.make(rank, suit, facing)
+
+    def flip(self, card):
+        """The card, turned over as the game does it: only a draw marks one face down with wheel_flipped."""
+        self.rt.eval("flip_card")(card)
+        return card
 
     def set_area(self, area, cards):
         self.rt.eval("set_cards")(self.rt.eval(f"G.{area}"), self.rt.table_from(cards))
