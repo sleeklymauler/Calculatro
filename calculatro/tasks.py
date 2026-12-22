@@ -247,18 +247,14 @@ class EstimatedBest:
     state: GameState
     row: Target | CardQuery
     laid: search.Plan
-    lows: list[Fraction]
-    highs: list[Fraction]
-    exact: dict[int, Fraction]
-    out: set[int]
+    standings: search.Standings
     seconds: float
     search: int
     lane = "search"
 
     def run(self, control: Control | Event | None, session: Session) -> Search | TooSlow | None:
         return limited(control, 2 * self.seconds, lambda cancel: search.estimated_from(
-            self.state, self.row, self.laid, self.lows, self.highs, self.exact, self.out, cancel, self.seconds,
-            session))
+            self.state, self.row, self.laid, self.standings, cancel, self.seconds, session))
 
 
 type Task = Odds | Approximate | BestDiscard | SearchPlan | RelabelKeys | Choice | EstimatedBest

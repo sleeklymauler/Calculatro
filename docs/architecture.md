@@ -266,8 +266,9 @@ odds file. With 1, there are no workers and the app is as described above (`pool
 - **A search's choices side by side.** With workers, a search is run in steps by its job's thread
   (`spread.best_discards`). One task lays it out (`search.plan`: the groups, the choices, a discard for
   each and its relabel key). Then each choice's odds are a task (`search.choice_odds`), as many at once
-  as there are workers, started in order of their upper bounds and dropped once that's below the best
-  found. The app picks the best as they come in (`search.settle`). The answer is the same as from one
+  as there are workers. Keeping the hand goes first, then the others in order of their upper bounds, and
+  each is dropped once it can't be the answer any more (`search.Standings`, which the search in one process
+  goes by too). The app picks the best as they come in (`search.settle`). The answer is the same as from one
   process, whatever order the choices finish in (`tests/test_spread.py`). `Limits.search` is for the
   whole search, counted from when a worker starts its first task; at the limit, or sooner once the
   choices' pace says it can't finish by then (`search.Pace`, with the workers side by side), the app

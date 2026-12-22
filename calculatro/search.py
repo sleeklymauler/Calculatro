@@ -7,13 +7,14 @@ so the search only enumerates how many to discard of each group of them
 (_groups), evaluating one discard per choice. Choices that are the same up to
 relabelling ranks or suits share their odds (_relabelled), and for several
 hands the odds of each bound those of any of them, which rules out most
-choices (best_discards). Once odds of 1 are found, one draw that misses rules
+choices (Standings). Once odds of 1 are found, one draw that misses rules
 a choice out (engine.can_miss). The engine's work is shared between the discards
 (engine.Reuse), since they all draw from the same unseen cards. The best
 choices are then expanded into concrete discards, one for each distinct set
 of cards the player could throw away (identical cards are one), ordered by
 Search.options. Keeping the hand wins every tie: a discard is only worth
-spending if it does better (_keep_if_tied).
+spending if it does better (_keep_if_tied). So keeping is worked out first,
+and a hand certain to hold the target already needs nothing else.
 
 Card queries (best_card_discards) only look at whether each kept card
 matches, so their groups are matching, non-matching and face-down cards,
@@ -28,9 +29,11 @@ up on can still answer from estimates of the choices that could be best
 (estimated_best).
 """
 
-from collections.abc import Callable, Iterator
+from collections import deque
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
+from functools import partial
 from itertools import product
 from random import Random
 from time import monotonic
@@ -91,36 +94,150 @@ def _keep_if_tied(winners: list[tuple[int, ...] | None]) -> list[tuple[int, ...]
 type Estimator = Callable[[list[int], CancelFlag | None, float], Estimate | Fraction]
 
 
+KEEP = 0  # the index of keeping the hand in a search's `choices`
+
+# Odds for a search to work out: of one of its several hands, by name, or of its whole row (None), for choices
+# (indices) that have the same odds of it.
+type Ask = tuple[str | None, list[int]]
+
+
+class Standings:
+    """What a search has found of its choices' odds, which odds to work out next, and which choices can still
+    be the answer. Both ways to run a search go by it: in one process (_find), and spread over several
+    (spread.py), which works out several at a time, so odds can be recorded in any order.
+
+    Each choice has bounds on its odds that are certain (`lows`, `highs`), and its exact odds once they're known
+    (`exact`); `out` are those found to be below 1 with 1 found for another. A choice can't be the answer once
+    its upper bound is below the highest lower bound of any (`bar`), or no higher than keeping the hand's lower
+    bound, since keeping wins a tie.
+
+    Keeping the hand is asked for first. For several hands (`hands`, their names) each one's odds come next
+    (`add_hands`): the odds of any of them are at least each one's and at most their sum (or 1), and each hand
+    alone is much quicker to work out than all together. Then the row's own (`add_row`), by upper bound, highest
+    first, of only the choices that can still be the answer, and not even of those whose bounds meet."""
+
+    def __init__(self, count: int, hands: Sequence[str] = ()) -> None:
+        self.hands = tuple(hands) if len(hands) > 1 else ()
+        self.lows, self.highs = [Fraction(0)] * count, [Fraction(1)] * count
+        self.exact: dict[int, Fraction] = {}
+        self.out: set[int] = set()
+        self.bar = Fraction(0)
+        self._alone: list[dict[str, Fraction]] = [{} for _ in range(count)]  # each choice's odds of each hand
+        self._waiting: deque[Ask] = deque((hand, [KEEP]) for hand in self.hands or (None,))
+
+    def add_hands(self, keys: dict[str, list[object]]) -> None:
+        """Ask for every choice's odds of each hand, once for those with the same key (Plan.keys)."""
+        asks: list[Ask] = [(hand, js) for hand in self.hands for js in self._alike(keys[hand], range(len(self.lows)))]
+        self._waiting.extend(sorted(asks, key=lambda ask: ask[1][0]))  # choice by choice
+
+    def add_row(self, keys: list[object]) -> None:
+        """Ask for the row's odds of the choices that can still be the answer, once for those with the same key.
+        For several hands, once each one's odds are recorded."""
+        if self.hands:
+            self._waiting.append((None, [KEEP]))
+        js = sorted(filter(self.open, range(len(self.lows))), key=lambda j: -self.highs[j])
+        self._waiting.extend((None, alike) for alike in self._alike(keys, js))
+
+    @staticmethod
+    def _alike(keys: list[object], js: Iterable[int]) -> list[list[int]]:
+        """`js` but for keeping the hand, which is asked for by itself, in groups with the same key."""
+        groups: dict[object, list[int]] = {}
+        for j in js:
+            if j != KEEP:
+                groups.setdefault(keys[j], []).append(j)
+        return list(groups.values())
+
+    def next(self) -> Ask | None:
+        """The next odds to work out; None if there are none for now."""
+        while self._waiting:
+            ask = self._waiting.popleft()
+            if self.wanted(ask):
+                return ask
+        return None
+
+    def again(self, ask: Ask) -> None:
+        """Ask for these odds again, next: working them out was stopped."""
+        self._waiting.appendleft(ask)
+
+    def misses(self, ask: Ask) -> bool:
+        """Whether finding that the odds are below 1 is enough (choice_odds' `miss`)."""
+        return ask[0] is None and self.bar == 1
+
+    def record(self, ask: Ask, p: Fraction | None) -> None:
+        """The odds asked for are `p`, or below 1, if that was enough (None)."""
+        hand, js = ask
+        for j in js:
+            if p is None:
+                self.out.add(j)
+            elif hand is None:
+                self._settle(j, p)
+            elif j not in self.exact:
+                self._bound(j, hand, p)
+
+    def _settle(self, j: int, p: Fraction) -> None:
+        self.exact[j] = self.lows[j] = self.highs[j] = p
+        self.bar = max(self.bar, p)
+
+    def _bound(self, j: int, hand: str, p: Fraction) -> None:
+        alone = self._alone[j]
+        alone[hand] = p
+        self.lows[j] = max(self.lows[j], p)
+        self.bar = max(self.bar, p)
+        if len(alone) == len(self.hands):
+            self.highs[j] = min(Fraction(1), sum(alone.values(), Fraction(0)))
+        if self.lows[j] == self.highs[j]:
+            self._settle(j, self.lows[j])
+        elif j == KEEP and len(alone) == len(self.hands) and self.highs[j] == 1:
+            # Keeping the hand may be certain, which would be the answer, and no bound can rule it out.
+            self._waiting.appendleft((None, [KEEP]))
+
+    def possible(self, j: int) -> bool:
+        """Whether choice j can still be the answer."""
+        return (j not in self.out and self.highs[j] >= self.bar
+                and (j == KEEP or self.highs[j] > self.lows[KEEP]))
+
+    def open(self, j: int) -> bool:
+        """Whether choice j can still be the answer, and its exact odds aren't known."""
+        return j not in self.exact and self.possible(j)
+
+    def undecided(self) -> bool:
+        """Whether any choice's odds are still needed."""
+        return any(map(self.open, range(len(self.lows))))
+
+    def wanted(self, ask: Ask) -> bool:
+        """Whether the odds asked for are still needed."""
+        return any(map(self.open, ask[1]))
+
+    def left(self) -> int:
+        """How many odds are still to be started in the step it's on (Pace.left)."""
+        # With 1 found, a miss rules a choice out, and is usually quick to find.
+        return sum(self.wanted(ask) and not self.misses(ask) for ask in self._waiting)
+
+    def best(self) -> tuple[list[int], Fraction]:
+        """The choices with the best odds, and those odds, once nothing is left to work out."""
+        best = max(self.exact.values())
+        return [j for j, p in self.exact.items() if p == best], best
+
+
 class Progress:
     """What a search has found so far, filled in as it goes, for
-    estimated_best: each choice of how many cards to discard from each group
-    (`choices`, None keeping the hand) and a discard for it, bounds on its
-    odds that are certain (`lows`, `highs`), its exact odds where they're
-    known (`exact`), the choices certainly not the best (`out`), how to
-    estimate a choice's odds in about so many seconds (`estimate`; exact
-    where they're quick), and how to estimate many from the same deals of the
-    face-down cards the hand's sorts tell about (`shared`, engine.SharedDeals)."""
+    estimated_best: how it's laid out (`laid`), what's known of its choices'
+    odds (`standings`), how to estimate a choice's odds in about so many
+    seconds (`estimate`; exact where they're quick), and how to estimate many
+    from the same deals of the face-down cards the hand's sorts tell about
+    (`shared`, engine.SharedDeals)."""
 
     def __init__(self) -> None:
         self.state: GameState | None = None
-        self.groups: list[list[int]] = []
-        self.forced: int | None = None
-        self.choices: list[tuple[int, ...] | None] = []
-        self.discards: list[list[int]] = []
-        self.lows: list[Fraction] = []
-        self.highs: list[Fraction] = []
-        self.exact: dict[int, Fraction] = {}
-        self.out: set[int] = set()
+        self.laid: Plan | None = None
+        self.standings: Standings | None = None
         self.estimate: Estimator | None = None
         self.shared: Callable[[list[list[int]]], SharedDeals] | None = None
         self.pace = Pace()
 
-    def start(self, state: GameState, groups: list[list[int]], forced: int | None,
-              choices: list[tuple[int, ...] | None], estimate: Estimator,
+    def start(self, state: GameState, laid: Plan, standings: Standings, estimate: Estimator,
               shared: Callable[[list[list[int]]], SharedDeals] | None = None) -> None:
-        self.state, self.groups, self.forced, self.choices = state, groups, forced, choices
-        self.discards = [_representative(groups, counts, forced) for counts in choices]
-        self.lows, self.highs = [Fraction(0)] * len(choices), [Fraction(1)] * len(choices)
+        self.state, self.laid, self.standings = state, laid, standings
         self.estimate, self.shared = estimate, shared
 
 
@@ -158,7 +275,7 @@ class Pace:
         each = (self.spent + sum(running)) / calls
         return elapsed + self.left() * each / max(1, width) > PACE_SLACK * limit
 
-    def timing(self, call: Callable[[], Fraction]) -> Fraction:
+    def timing[T](self, call: Callable[[], T]) -> T:
         """`call()`, counted as one of the search's calls."""
         token = object()
         self.running[token] = started = monotonic()
@@ -182,101 +299,7 @@ def best_discards(state: GameState, target: Target, cancel: CancelFlag | None = 
     Raises engine.Cancelled soon after `cancel` is set, with what it has
     found by then in `progress`. `session`: see engine.Session.
     """
-    session = session or Session()
-    state = with_usable_evidence(state, cancel, session)
-    hand = state.hand
-    forced = state.forced if state.bell else None
-    limit = min(state.select_limit, len(hand)) if can_redraw(state) else 0
-    groups = _groups(state, target, forced)
-    budget = limit - (forced is not None)
-
-    reuse = Reuse(hand)  # every discard draws from the same pool
-    rule_sets = _rule_sets(state)
-    relabelled: dict[Target, list[Callable[[list[int]], object]]] = {}
-    known: dict[tuple[Target, object], Fraction] = {}
-
-    keys: dict[tuple[Target, int], tuple] = {}
-
-    def key_of(goal: Target, j: int) -> tuple:
-        """Choice j's key for `goal`: choices with the same one have the same odds of it."""
-        key = keys.get((goal, j))
-        if key is None:
-            if goal not in relabelled:
-                relabelled[goal] = [_relabelled(state, goal, rules, cancel) for rules in rule_sets]
-            key = keys[goal, j] = goal, tuple(k(discards[j]) for k in relabelled[goal])
-        return key
-
-    def odds(goal: Target, j: int) -> Fraction:
-        key = key_of(goal, j)
-        p = known.get(key)
-        if p is None:
-            if cancel is not None and cancel.is_set():
-                raise Cancelled
-            p = known[key] = pace.timing(
-                lambda: evaluate_discard(state, goal, discards[j], cancel, reuse, session).probability)
-        return p
-
-    def left(goal: Target, js: list[int]) -> int:
-        """How many of choices `js` odds of `goal` are still to work out (Pace.left)."""
-        return len({key_of(goal, j) for j in js} - known.keys())
-
-    choices: list[tuple[int, ...] | None] = [None]  # keeping the hand
-    if budget >= 0:
-        choices += [c for c in _counts([len(g) for g in groups], budget) if forced is not None or any(c)]
-    progress = progress or Progress()
-    progress.start(state, groups, forced, choices, _estimator(state, target, session),
-                   _sharer(state, target, session))
-    discards, pace = progress.discards, progress.pace
-    # The odds of any of several hands are at least each one's and at most
-    # their sum (or 1), and each hand alone is much quicker to work out than
-    # all together. Taking the discards by that upper bound, highest first,
-    # only the ones that could still be best need the exact odds, and not
-    # even those whose bounds meet.
-    lows, highs = progress.lows, progress.highs
-    if len(target.hands) > 1:
-        hands = [get_target(h) for h in target.hands]
-        at = 0
-        pace.left = lambda: sum(left(goal, list(range(at + 1, len(discards)))) for goal in hands)
-        for j in range(len(discards)):
-            at = j
-            each = [odds(goal, j) for goal in hands]
-            lows[j], highs[j] = max(each), min(Fraction(1), sum(each, Fraction(0)))
-    floor = max(lows)
-
-    rng = Random(0)  # only decides how quickly a miss is found, never the result
-    best: Fraction | None = None
-    winners: list[tuple[int, ...] | None] = []
-    order = sorted(range(len(choices)), key=lambda j: -highs[j])
-
-    def still() -> int:
-        bar = max(floor, best or 0)
-        if bar == 1:
-            return 0  # a miss rules the rest out, and is usually quick to find
-        return left(target, [j for j in order[at + 1:] if highs[j] >= bar and lows[j] != highs[j]])
-    pace.left = still
-    for i, j in enumerate(order):
-        at = i  # for `still`
-        if cancel is not None and cancel.is_set():
-            raise Cancelled
-        if highs[j] < max(floor, best or 0):
-            break
-        if lows[j] == highs[j]:
-            p = lows[j]
-        elif max(floor, best or 0) == 1 and can_miss(state, target, discards[j], rng, cancel=cancel,
-                                                                session=session):
-            progress.out.add(j)
-            continue  # below 1, so it can't tie, and how far below doesn't matter
-        else:
-            p = odds(target, j)
-        progress.exact[j] = p
-        if best is None or p > best:
-            best, winners = p, [choices[j]]
-        elif p == best:
-            winners.append(choices[j])
-    assert best is not None  # the discard whose low is the floor is reached, and has exact odds
-
-    options = {tuple(sorted(o)) for counts in _keep_if_tied(winners) for o in _expand(hand, groups, counts, forced)}
-    return Search(sorted((list(o) for o in options), key=lambda o: _order(hand, o)), best)
+    return _find(state, target, cancel, progress, session)
 
 
 def best_card_discards(state: GameState, query: CardQuery, cancel: CancelFlag | None = None,
@@ -291,36 +314,42 @@ def best_card_discards(state: GameState, query: CardQuery, cancel: CancelFlag | 
     Raises engine.Cancelled soon after `cancel` is set, with what it has found
     by then in `progress`. `session`: see engine.Session.
     """
-    session = session or Session()
+    return _find(state, query, cancel, progress, session)
+
+
+def _find(state: GameState, row: Target | CardQuery, cancel: CancelFlag | None, progress: Progress | None,
+          session: Session | None) -> Search:
+    """best_discards or best_card_discards, by what `row` is: the search in one process, one choice at a time."""
+    session, progress = session or Session(), progress or Progress()
     state = with_usable_evidence(state, cancel, session)
-    hand = state.hand
-    forced = state.forced if state.bell else None
-    limit = min(state.select_limit, len(hand)) if can_redraw(state) else 0
-    budget = limit - (forced is not None)
-    group_list = _query_groups(state, query, forced)
+    laid = _lay_out(state, row)
+    standings = laid.standings(row)
+    progress.start(state, laid, standings, _estimator(state, row, session), _sharer(state, row, session))
+    pace, reuse = progress.pace, Reuse(state.hand)  # every discard draws from the same pool
+    pace.left = standings.left
 
-    choices: list[tuple[int, ...] | None] = [None]  # keeping the hand
-    if budget >= 0:
-        choices += [c for c in _counts([len(g) for g in group_list], budget) if forced is not None or any(c)]
+    def work_out() -> None:
+        while (ask := standings.next()) is not None:
+            if cancel is not None and cancel.is_set():
+                raise Cancelled
+            hand, js = ask
+            goal, discard, miss = row if hand is None else get_target(hand), laid.discards[js[0]], standings.misses(ask)
+            call = partial(choice_odds, state, goal, discard, cancel, reuse, session, miss)
+            standings.record(ask, pace.timing(call))
 
-    progress = progress or Progress()
-    progress.start(state, group_list, forced, choices, _estimator(state, query, session),
-                   _sharer(state, query, session))
-    best: Fraction | None = None
-    winners: list[tuple[int, ...] | None] = []
-    for j, counts in enumerate(choices):
-        if cancel is not None and cancel.is_set():
-            raise Cancelled
-        p = progress.exact[j] = evaluate_cards(state, query, progress.discards[j], cancel, session).probability
-        if best is None or p > best:
-            best, winners = p, [counts]
-        elif p == best:
-            winners.append(counts)
-    assert best is not None  # `choices` has keeping the hand at least
-
-    options = {tuple(sorted(o)) for counts in _keep_if_tied(winners)
-               for o in _expand(hand, group_list, counts, forced)}
-    return Search(sorted((list(o) for o in options), key=lambda o: _order(hand, o)), best)
+    # Each step's keys are only worked out if the ones before haven't settled it. But with face-down cards, keeping
+    # the hand can take seconds, and the pace has to know what's left after it: then it's the next step's first.
+    if not any(c.hidden for c in state.hand):
+        work_out()  # keeping the hand
+    if standings.hands and standings.undecided():
+        standings.add_hands({hand: relabel_keys(state, get_target(hand), laid.discards, cancel, session)
+                             for hand in standings.hands})
+        work_out()
+    if standings.undecided():
+        standings.add_row(relabel_keys(state, row, laid.discards, cancel, session) if isinstance(row, Target)
+                          else list(range(len(laid.choices))))
+        work_out()
+    return settle(state, laid, *standings.best(), session)
 
 
 def _query_groups(state: GameState, query: CardQuery, forced: int | None) -> list[list[int]]:
@@ -354,11 +383,12 @@ def _sharer(state: GameState, row: Target | CardQuery, session: Session) -> Call
     return lambda discards: shared_cards(state, row, discards, session)
 
 
-# --- A search in steps, for one spread over worker processes (spread.py) ---------------------------------
+# --- A search's steps ------------------------------------------------------------------------------------
 #
 # `plan` lays the search out, `choice_odds` works out one choice's odds (any number of them side by side),
-# and `settle` turns the best choices into the search's result: together they're best_discards, or
-# best_card_discards, and give the same answer, whatever order the choices are worked out in.
+# Standings says which to work out, and `settle` turns the best choices into the search's result. _find runs
+# them in one process, and spread.py over several, with the same answer, whatever order the choices are worked
+# out in.
 
 @dataclass(frozen=True)
 class Plan:
@@ -372,24 +402,33 @@ class Plan:
     discards: list[list[int]]
     keys: dict[str, list[object]]
 
+    def standings(self, row: Target | CardQuery) -> Standings:
+        """Its choices with nothing found of their odds of `row`, the search's."""
+        return Standings(len(self.choices), row.hands if isinstance(row, Target) else ())
+
+
+def _lay_out(state: GameState, row: Target | CardQuery) -> Plan:
+    """The layout of the search for `row`'s best discards, without its keys. `state` is one with usable
+    evidence (`with_usable_evidence`)."""
+    forced = state.forced if state.bell else None
+    limit = min(state.select_limit, len(state.hand)) if can_redraw(state) else 0
+    budget = limit - (forced is not None)
+    groups = _groups(state, row, forced) if isinstance(row, Target) else _query_groups(state, row, forced)
+    choices: list[tuple[int, ...] | None] = [None]  # keeping the hand (KEEP)
+    if budget >= 0:
+        choices += [c for c in _counts([len(g) for g in groups], budget) if forced is not None or any(c)]
+    return Plan(groups, forced, choices, [_representative(groups, counts, forced) for counts in choices], {})
+
 
 def plan(state: GameState, row: Target | CardQuery, cancel: CancelFlag | None = None,
          session: Session | None = None) -> Plan:
     """The layout of the search for `row`'s best discards."""
     state = with_usable_evidence(state, cancel, session or Session())
-    forced = state.forced if state.bell else None
-    limit = min(state.select_limit, len(state.hand)) if can_redraw(state) else 0
-    budget = limit - (forced is not None)
-    groups = _groups(state, row, forced) if isinstance(row, Target) else _query_groups(state, row, forced)
-    choices: list[tuple[int, ...] | None] = [None]
-    if budget >= 0:
-        choices += [c for c in _counts([len(g) for g in groups], budget) if forced is not None or any(c)]
-    discards = [_representative(groups, counts, forced) for counts in choices]
-    keys: dict[str, list[object]] = {}
-    if isinstance(row, Target):
-        goals = [get_target(h) for h in row.hands] if len(row.hands) > 1 else [row]
-        keys = {goal.name: relabel_keys(state, goal, discards, cancel, session) for goal in goals}
-    return Plan(groups, forced, choices, discards, keys)
+    laid = _lay_out(state, row)
+    if not isinstance(row, Target):
+        return laid
+    goals = [get_target(h) for h in row.hands] if len(row.hands) > 1 else [row]
+    return replace(laid, keys={goal.name: relabel_keys(state, goal, laid.discards, cancel, session) for goal in goals})
 
 
 def relabel_keys(state: GameState, target: Target, discards: list[list[int]], cancel: CancelFlag | None = None,
@@ -404,7 +443,7 @@ def choice_odds(state: GameState, row: Target | CardQuery, discard: list[int], c
                 reuse: Reuse | None = None, session: Session | None = None, miss: bool = False) -> Fraction | None:
     """The odds of `row` after discarding `discard`. With `miss`, odds of 1 have been found for another
     choice: None if this one's are below 1 (a draw that misses was found, `engine.can_miss`). `state` is one
-    with usable evidence (`with_usable_evidence`), and `reuse` one for its hand, as in best_discards."""
+    with usable evidence (`with_usable_evidence`), and `reuse` one for its hand, the same for all of a search's."""
     session = session or Session()
     if isinstance(row, CardQuery):
         return evaluate_cards(state, row, discard, cancel, session).probability
@@ -417,36 +456,36 @@ def settle(state: GameState, laid: Plan, winners: list[int], best: Fraction, ses
     """The search's result: the choices `winners` (indices into the plan's), whose odds are `best`,
     keeping the hand alone if it's one of them (_keep_if_tied)."""
     hand = with_usable_evidence(state, None, session or Session()).hand
+    return Search(_options(hand, laid, winners), best)
+
+
+def _options(hand: list[Card], laid: Plan, winners: list[int]) -> list[list[int]]:
+    """Search.options, for the choices `winners`."""
     chosen = _keep_if_tied([laid.choices[j] for j in winners])
     options = {tuple(sorted(o)) for counts in chosen for o in _expand(hand, laid.groups, counts, laid.forced)}
-    return Search(sorted((list(o) for o in options), key=lambda o: _order(hand, o)), best)
+    return sorted((list(o) for o in options), key=lambda o: _order(hand, o))
 
 
-def estimated_from(state: GameState, row: Target | CardQuery, laid: Plan, lows: list[Fraction],
-                   highs: list[Fraction], exact: dict[int, Fraction], out: set[int], cancel: CancelFlag | None = None,
-                   seconds: float = 5.0, session: Session | None = None) -> Search | None:
-    """estimated_best, for a search in steps given up on, from what it had found of its choices."""
+def estimated_from(state: GameState, row: Target | CardQuery, laid: Plan, standings: Standings,
+                   cancel: CancelFlag | None = None, seconds: float = 5.0, session: Session | None = None,
+                   ) -> Search | None:
+    """estimated_best, for a search spread over processes given up on, from what it had found of its choices."""
     session = session or Session()
     state = with_usable_evidence(state, cancel, session)
     progress = Progress()
-    progress.start(state, laid.groups, laid.forced, laid.choices, _estimator(state, row, session),
-                   _sharer(state, row, session))
-    progress.lows, progress.highs, progress.exact, progress.out = list(lows), list(highs), dict(exact), set(out)
+    progress.start(state, laid, standings, _estimator(state, row, session), _sharer(state, row, session))
     return estimated_best(progress, cancel, seconds)
 
 
 FIRST_SHARE = 0.02  # the most seconds each choice's first estimate gets (estimated_best)
 
 
-KEEP = 0  # the index of keeping the hand in a search's `choices`
-
-
 def estimated_best(progress: Progress, cancel: CancelFlag | None = None, seconds: float = 5.0) -> Search | None:
     """The best discards by estimates, for a search given up on, from what it
     had found (`progress`); None if it hadn't got as far as the choices.
 
-    The choices that could still be best are those whose upper bound reaches
-    the highest lower bound or exact odds found. Each is estimated
+    Only the choices that can still be the answer count (Standings.possible):
+    if keeping the hand is certain, that's the answer, and exact. Each is estimated
     (`Progress.estimate`, within its bounds) in rounds, each giving every
     choice twice the time the round before did. After each, those whose
     likely range falls below another's are dropped, and then all but the
@@ -469,24 +508,24 @@ def estimated_best(progress: Progress, cancel: CancelFlag | None = None, seconds
     work out exactly (as card queries are): the answer is then exact.
     Raises engine.Cancelled soon after `cancel` is set.
     """
-    state, estimate = progress.state, progress.estimate
-    if state is None or estimate is None or not progress.choices:
+    state, laid, standings, estimate = progress.state, progress.laid, progress.standings, progress.estimate
+    if state is None or laid is None or standings is None or estimate is None:
         return None
     deadline = monotonic() + seconds
-    lows, highs, exact = progress.lows, progress.highs, dict(progress.exact)
-    floor = max([*lows, *exact.values()])
+    lows, highs, exact = standings.lows, standings.highs, dict(standings.exact)
     ranges = {j: (p, p) for j, p in exact.items()}  # likely ranges
     means: dict[int, Fraction] = dict(exact)
-    open_ = [j for j in range(len(progress.choices)) if j not in progress.out and highs[j] >= floor]
+    open_ = [j for j in range(len(laid.choices)) if standings.possible(j)]
     draws, guessed = False, False
     per = min(FIRST_SHARE, seconds / 8 / max(1, len(open_)))
-    shared = progress.shared(progress.discards) if progress.shared is not None else None
+    guessing = any(j not in exact for j in open_)
+    shared = progress.shared(laid.discards) if progress.shared is not None and guessing else None
     while True:
         todo = [j for j in open_ if j not in exact]
         covered = [j for j in todo if j in shared.covers] if shared is not None else []
         both = shared.run(covered, cancel, per * len(covered)) if shared is not None and covered else {}
         for j in todo:
-            found = both.get(j) or estimate(progress.discards[j], cancel, per)
+            found = both.get(j) or estimate(laid.discards[j], cancel, per)
             if isinstance(found, Fraction):
                 exact[j] = means[j] = found
                 ranges[j] = found, found
@@ -512,13 +551,7 @@ def estimated_best(progress: Progress, cancel: CancelFlag | None = None, seconds
         first = KEEP  # no discard is clearly better
     top = means[first]
     winners = [j for j in open_ if j in exact and exact[j] == top] if first in exact else [first]
-    if KEEP in winners:
-        winners = [KEEP]
-    hand = state.hand
-    options = {tuple(sorted(o)) for j in winners
-               for o in _expand(hand, progress.groups, progress.choices[j], progress.forced)}
-    return Search(sorted((list(o) for o in options), key=lambda o: _order(hand, o)), top,
-                  Estimated(*ranges[first], draws) if guessed else None)
+    return Search(_options(state.hand, laid, winners), top, Estimated(*ranges[first], draws) if guessed else None)
 
 
 def can_redraw(state: GameState) -> bool:

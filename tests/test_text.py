@@ -10,7 +10,7 @@ import pytest
 import calculatro.__main__ as cli
 from calculatro import __version__, tasks
 from calculatro.engine import Cancelled, Estimate
-from calculatro.search import Search
+from calculatro.search import Plan, Search, Standings
 from calculatro.state import SCHEMA
 from calculatro.worker import LIMITS, Limits, Watchdog
 from fakes import taking
@@ -103,7 +103,7 @@ def test_a_best_discard_from_estimates(tmp_path, odds, monkeypatch):
     guesses = {(): Estimate(0.4, 0.35, 0.45, 1000, True), (0,): Estimate(0.6, 0.55, 0.65, 1000, True)}
 
     def search(state, target, cancel, progress=None, **_):
-        progress.start(state, [[0], [1], [2]], None, [None, (1, 0, 0)],
+        progress.start(state, Plan([[0], [1], [2]], None, [None, (1, 0, 0)], [[], [0]], {}), Standings(2),
                        lambda discard, cancel, seconds: guesses[tuple(discard)])
         return until_cancelled(state, target, cancel)
 

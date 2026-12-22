@@ -343,7 +343,7 @@ def test_tracked_skips_unknown_repeated_and_overflowing():
 # --- Best-discard searches ----------------------------------------------------
 
 
-from calculatro.search import Search  # noqa: E402
+from calculatro.search import Plan, Search, Standings  # noqa: E402
 
 
 def hand_state(n: int, selected=(), search=("Pair", 1), ranks=(9, 9, 2)) -> GameState:
@@ -853,7 +853,7 @@ def test_search_given_up_answers_from_estimates(monkeypatch):
 
     def search(state, target, cancel, progress=None, **_):
         calls.append(state.id)
-        progress.start(state, [[0], [1], [2]], None, [None, (1, 0, 0)],
+        progress.start(state, Plan([[0], [1], [2]], None, [None, (1, 0, 0)], [[], [0]], {}), Standings(2),
                        lambda discard, cancel, seconds: guesses[tuple(discard)])
         while not cancel.is_set():
             time.sleep(0.001)
