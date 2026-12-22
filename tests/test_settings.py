@@ -360,13 +360,57 @@ def test_settings_that_cannot_be_saved_are_reported(threaded, tmp_path):
     mod.check_worker()
     real = rt.eval("love.filesystem").write
     rt.eval("love.filesystem").write = rt.eval(
-        f"function(name, ...) if name == '{DATA_DIR}/{SETTINGS_FILE}' then return false, 'locked' end end")
+        f"function(name, ...) if name == '{DATA_DIR}/{SETTINGS_FILE}.tmp' then return false, 'locked' end end")
     mod.set_setting("face_down", True)
     rt.eval("RUN_THREAD")()
     mod.check_worker()
     rt.eval("love.filesystem").write = real
     assert mod.settings.face_down  # still on for this session
     assert "could not save the settings: locked" in (data_dir(tmp_path) / LOG_FILE).read_text(encoding="utf-8")
+
+
+def test_settings_the_thread_never_got_to_are_saved_once_it_stops(threaded, tmp_path):
+    rt, mod = threaded
+    mod.write_snapshot()
+    rt.eval("RUN_THREAD")()
+    mod.check_worker()
+    mod.set_setting("face_down", True)
+    rt.execute("THREAD_RUNNING = false")
+    mod.check_worker()
+    assert saved(tmp_path)["face_down"] is True and mod.saving is None
+
+
+def test_settings_the_thread_wrote_are_not_written_again(threaded, tmp_path):
+    rt, mod = threaded
+    mod.write_snapshot()
+    mod.set_setting("face_down", True)
+    rt.eval("RUN_THREAD")()
+    mod.check_worker()
+    assert mod.saving is None
+    settings_file(tmp_path).unlink()
+    rt.execute("THREAD_RUNNING = false")
+    mod.check_worker()
+    assert not settings_file(tmp_path).exists()
+
+
+@pytest.mark.parametrize("on_thread", [True, False])
+def test_a_settings_write_cut_short_keeps_the_old_file(threaded, tmp_path, on_thread):
+    rt, mod = threaded
+    if on_thread:
+        mod.write_snapshot()
+    else:
+        mod.worker = False
+    settings_file(tmp_path).write_text('{"update_check": false}', encoding="utf-8")
+    rt.execute("""local write = love.filesystem.write
+                  love.filesystem.write = function(name, text)
+                    if name:find('settings') then write(name, text:sub(1, 5)); return false, 'cut short' end
+                    return write(name, text)
+                  end""")
+    mod.set_setting("face_down", True)
+    if on_thread:
+        rt.eval("RUN_THREAD")()
+        mod.check_worker()
+    assert saved(tmp_path) == {"update_check": False}
 
 
 # "Check for updates": the app puts a newer release on the odds (release.UpdateCheck), and the gear shows it.

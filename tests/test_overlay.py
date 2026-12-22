@@ -2329,6 +2329,33 @@ def test_search_reply_during_tarot_waits_for_a_click(lua, tmp_path):
     assert read_state(tmp_path).search is None
 
 
+def test_search_reply_keeps_cards_picked_while_it_ran(lua, tmp_path):
+    rt, mod = lua
+    search_ready(lua, tmp_path)
+    click(lua, "calculatro_search_Pair")
+    deselect_all(rt)
+    rt.execute("G.hand.cards[5].highlighted = true")
+    reply_search(tmp_path, [[0], [1]])
+    mod.update(0.1)
+    assert selected(rt) == [4] and message(rt) is None and mod.searching is None
+    # The next click selects the best, without asking the app again.
+    assert click(lua, "calculatro_search_Pair")
+    assert selected(rt) == [0] and message(rt) == "1/2"
+    assert mod.searching is None and mod.search_nonce == 1
+
+
+def test_search_reply_applies_if_the_selection_is_back_as_it_was(lua, tmp_path):
+    rt, mod = lua
+    search_ready(lua, tmp_path)
+    click(lua, "calculatro_search_Pair")
+    rt.execute("G.hand.cards[1].highlighted = true")
+    mod.update(0.1)
+    rt.execute("G.hand.cards[1].highlighted = false")
+    reply_search(tmp_path, [[0], [1]])
+    mod.update(0.1)
+    assert selected(rt) == [0] and message(rt) == "1/2"
+
+
 def test_search_reply_during_tarot_keeping_the_hand_first(lua, tmp_path):
     rt, mod = lua
     search_ready(lua, tmp_path)
