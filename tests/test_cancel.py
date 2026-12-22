@@ -8,6 +8,7 @@ Bell's forced patterns...): those builds can't be cancelled (TODO.md, P8). Both 
 paused, as a job runs them (`worker.Job`): its passes don't check `cancel` either.
 """
 
+import random
 import threading
 import time
 import traceback
@@ -15,12 +16,16 @@ from collections.abc import Callable
 
 import pytest
 
+from calculatro import posterior
 from calculatro.cards import parse_query
-from calculatro.engine import Cancelled, estimate_cards, estimate_discard, evaluate_cards, gc_paused
+from calculatro.engine import Cancelled, estimate_cards, estimate_discard, evaluate_cards, flipped_by_mark, gc_paused
 from calculatro.search import Progress, best_card_discards, best_discards, estimated_best
+from calculatro.state import SUITS
 from calculatro.worker import Job
+from poker import card
 from scenarios import SEARCH_HOUSE, BestDiscard
 from slow_cases import HOUSE_BOTH, SLOW, scenario
+from state_oracle import Case
 
 # The longest the job's thread may go between two checks of `cancel`. The mod waits 0.3 s for the odds of a new
 # state (core.lua), and a cancelled job still running shares the interpreter with the new one.
@@ -160,3 +165,32 @@ def test_cancel_is_checked_often_in_the_walk_of_a_straight():
         best_discards(state, target, checks)
     assert checks.set_at is not None and checks.longest <= LONGEST, (
         f"{checks.longest:.3f} s without checking, until:\n{checks.where}")
+
+
+def test_cancel_is_checked_often_in_the_windows_of_a_thin_deck():
+    """12 cards face down, sorted both ways, and 2 left in the deck: few sets of cards they can be (91), but
+    millions of multisets of as many cards (posterior._uniform)."""
+    cards = random.Random(1).sample([card(r, s) for r in range(2, 15) for s in SUITS], 14)
+    down = {f"c{i}": c for i, c in enumerate(cards[:12])}
+    views = {mode: sorted(down, key=lambda n: posterior.sort_value(posterior.printed(down[n]), mode), reverse=True)
+             for mode in ("desc", "suit desc")}
+    state = Case(hand=views["desc"], cards=down, down=set(down), views=views, deck=cards[12:]).state()
+    checks = Checks(MEASURED)
+    with gc_paused():
+        posterior.windows(state.observations, state.observed, state.unseen, flipped_by_mark, checks.is_set)
+    checks.is_set()  # the stretch after its last check counts too
+    assert checks.longest <= LONGEST, f"{checks.longest:.3f} s without checking, until:\n{checks.where}"
+
+
+def test_cancel_is_checked_often_counting_the_orders_of_copies():
+    """43 cards alike in print, in the sorts of a hand of 8 with the same 3 kept through 7 discards: seconds of
+    counting (posterior.orders)."""
+    chains = tuple((0, 1, 2, *range(3 + 5 * i, 8 + 5 * i)) for i in range(8))
+    checks = Checks(200)
+
+    def check():
+        if checks.is_set():
+            raise Cancelled
+    with pytest.raises(Cancelled), gc_paused():
+        posterior.orders(chains, check)
+    assert checks.longest <= LONGEST, f"{checks.longest:.3f} s without checking, until:\n{checks.where}"

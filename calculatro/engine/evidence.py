@@ -626,7 +626,7 @@ def _windows_for(state: GameState, discard: list[int], classes: Callable[[Card],
     kept_found = session.get(session.windows, key)
     if kept_found is None:
         kept_found = (windows(state.observations, state.observed, state.unseen, flipped_by_mark, _checker(cancel)),
-                      walkable(state.observations, state.observed, state.unseen, flipped_by_mark))
+                      walkable(state.observations, state.observed, state.unseen, flipped_by_mark, _checker(cancel)))
         session.keep(session.windows, key, kept_found, session.windows_kept)
     found, walked = kept_found
     if walked and relabelled:
