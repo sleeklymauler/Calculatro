@@ -67,7 +67,7 @@ class FileStateSource:
     def _parse(raw: bytes) -> GameState:
         try:
             data = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as e:
+        except (ValueError, RecursionError) as e:  # not UTF-8, not JSON, or a number of over 4300 digits
             raise MalformedState(f"{type(e).__name__}: {e}") from e
         return GameState.from_json(data)
 

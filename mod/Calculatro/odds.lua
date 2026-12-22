@@ -162,17 +162,21 @@ function Calculatro.panel_model()
     local odds = Calculatro.odds
     local waited = Calculatro.clock - Calculatro.changed_at
     local late = false  -- the values still to come are greyed out
+    -- What to say while it's working: an app that keeps dying on this hand has said that each time.
+    local dying = Calculatro.app_working() and Calculatro.app_failed()
+        and Calculatro.clock - Calculatro.heard_at >= Calculatro.timeout
+    local working = dying and "App didn't start" or 'Calculating...'
     if not (odds and odds.id == Calculatro.state_id) then
         -- With no snapshot written yet, there's nothing for the app to answer.
         local unanswered = not Calculatro.state_id or Calculatro.ack_id ~= Calculatro.state_id
         if unanswered and waited >= Calculatro.timeout then
             model.message = Calculatro.app_failed() and "App didn't start" or 'Waiting for app'
         elseif waited >= Calculatro.patience then
-            model.message = 'Calculating...'
+            model.message = working
         end
         model.stale = model.message ~= nil or nil
     elseif odds.partial and waited >= Calculatro.patience then
-        model.message, late = 'Calculating...', true
+        model.message, late = working, true
     end
     if not model.message then
         local message, mark, keep = Calculatro.search_message()

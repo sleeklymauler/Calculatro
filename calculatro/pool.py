@@ -22,6 +22,7 @@ from multiprocessing.process import BaseProcess
 from typing import TYPE_CHECKING, Any, cast, override
 
 from . import process, tasks
+from .clock import monotonic
 from .engine import Cancelled, Session, clear_caches, evidence_checked, gc_paused, note_evidence
 from .state import GameState
 from .tasks import ESTIMATE, Task, row_key
@@ -53,7 +54,7 @@ def failure_key(error: BaseException) -> tuple:
 
 class Future[T]:
     """A task given to a runner: `result` waits for it. `seconds` is how long it ran once it has, not counting
-    any wait for a worker process, and `started` when a worker process was given it (time.monotonic's; None
+    any wait for a worker process, and `started` when a worker process was given it (clock.monotonic's; None
     until then, and for a task run in the app). `cancel` stops this task alone, as cancelling its job does all
     of them: `result` then raises engine.Cancelled."""
 
@@ -138,13 +139,13 @@ class InProcessRunner(Runner):
     @override
     def submit(self, task: Task, control: Control | threading.Event | None = None, priority: int = 0) -> Future:
         future: Future = Future()
-        start = time.monotonic()
+        start = monotonic()
         try:
             result = task.run(control, self.session)
         except Exception as error:  # raised again by `result`
-            future.finish(error=error, seconds=time.monotonic() - start)
+            future.finish(error=error, seconds=monotonic() - start)
         else:
-            future.finish(result, seconds=time.monotonic() - start)
+            future.finish(result, seconds=monotonic() - start)
         return future
 
 
@@ -168,7 +169,7 @@ class _Entry:
         self.runner, self.number, self.task, self.control, self.priority = runner, number, task, control, priority
         self.future: Future = Future(lambda: runner._stop(self, REPLACED))
         self.worker: _Worker | None = None  # the one it was sent to
-        self.asked = time.monotonic()
+        self.asked = monotonic()
         self.moved = False  # stopped to make room (`ProcessRunner._make_room`): to run again
 
     def __lt__(self, other: _Entry) -> bool:
@@ -190,7 +191,7 @@ class _Worker:
     def __init__(self, started: BaseProcess, conn: Connection | PipeConnection):
         self.process, self.conn = started, conn
         self.handle: int = started.sentinel  # full access, and unlike a pid never another process's
-        self.started = time.monotonic()
+        self.started = monotonic()
         self.ready = False  # it has said so
         self.entry: _Entry | None = None  # its task, until it answers
         self.stopping: float | None = None  # when its task was cancelled, until it answers
@@ -275,8 +276,8 @@ class ProcessRunner(Runner):
 
     def wait_ready(self, timeout: float = START_GRACE) -> bool:
         """Wait until every worker wanted is ready for tasks. Whether they are (not, once the app does without)."""
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
+        end = monotonic() + timeout
+        while monotonic() < end:
             with self._lock:
                 if self._fallen or (len(self._workers) >= self._size and all(w.ready for w in self._workers)):
                     return not self._fallen
@@ -415,7 +416,7 @@ class ProcessRunner(Runner):
         entry = worker.entry
         if entry is None or entry.number != number:
             return
-        worker.entry, worker.stopping, worker.used = None, None, time.monotonic()
+        worker.entry, worker.stopping, worker.used = None, None, monotonic()
         if usable is not None:
             note_evidence(entry.task.state, self.session, usable)
         if entry.moved and kind == "cancelled" and not entry.future.done():
@@ -451,7 +452,7 @@ class ProcessRunner(Runner):
         search spread over them, stop the one that started last, to run again later."""
         with self._lock:
             self._impatient = None
-            now = time.monotonic()
+            now = monotonic()
             waiting = [e for e in self._waiting if e.priority <= ESTIMATE and not e.future.done()]
             if not waiting or self._closed.is_set():
                 return
@@ -516,7 +517,7 @@ class ProcessRunner(Runner):
     def _supervise(self) -> None:
         """Ends the workers that have taken too long: to answer a cancel (a hang), or to start."""
         while not self._closed.wait(0.25):
-            now = time.monotonic()
+            now = monotonic()
             with self._lock:
                 for worker in list(self._workers):
                     if worker.stopping is not None and now >= worker.stopping + CANCEL_GRACE:
@@ -573,7 +574,7 @@ class ProcessRunner(Runner):
         task = entry.task
         number = self._number_of(task.state)
         entry.worker, worker.entry = worker, entry
-        entry.future.started = time.monotonic()
+        entry.future.started = monotonic()
         key = row_key(task.row)
         if key not in worker.rows:
             worker.rows.append(key)
@@ -624,7 +625,7 @@ class ProcessRunner(Runner):
                 return
             if running:
                 self._send(entry.worker, ("stop", entry.number, reason))
-                entry.worker.stopping = time.monotonic()
+                entry.worker.stopping = monotonic()
             self._finish(entry, error=Cancelled())
 
     def _grown(self, entry: _Entry) -> int | None:
@@ -752,7 +753,7 @@ def _work(conn: Connection, send: Callable[[tuple], None], orphan_exit: bool) ->
         elif message[0] == "task":
             _, number, task, state_number, usable = message
             control, usable_now = controls[number], None
-            start = time.monotonic()
+            start = monotonic()
             try:
                 task = replace(task, state=states[state_number])
                 if usable is not None:
@@ -763,7 +764,7 @@ def _work(conn: Connection, send: Callable[[tuple], None], orphan_exit: bool) ->
                 outcome = ("cancelled", None)
             except Exception as error:
                 outcome = ("failed", (failure_key(error), "".join(traceback.format_exception(error))))
-            seconds = time.monotonic() - start
+            seconds = monotonic() - start
             if task.state is not None:  # a cancelled or failed task may have checked the sorts first, too
                 usable_now = evidence_checked(task.state, session)
             with guard:

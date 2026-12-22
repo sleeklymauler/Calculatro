@@ -80,11 +80,15 @@ end
 -- Each start stalls a frame, so it stops after these until the app answers.
 local RESTART_AFTER = { 5, 15, 45 }
 local FAILED_AFTER = 2  -- restarts before the panel says so, about 20 seconds in
+-- The same once it has answered that it's working on it, or has sent some of the
+-- odds. A value or a search may take the app 30 seconds, and then some for an
+-- estimate, with nothing new to send meanwhile.
+local STALLED_AFTER = 90
 
 function Calculatro.start_app()
     Calculatro.app_started = false
     guard('starting the app', function() Calculatro.app_started = Calculatro.launch() end)
-    Calculatro.silent_since = Calculatro.clock
+    Calculatro.silent_since, Calculatro.heard_at = Calculatro.clock, Calculatro.clock
 end
 
 -- Whether the panel should say the app isn't coming: Windows couldn't start it,
@@ -93,17 +97,31 @@ function Calculatro.app_failed()
     return not Calculatro.app_started or Calculatro.restarts >= FAILED_AFTER
 end
 
--- An answer to the latest snapshot means it's running, whoever started it, and
--- it gets restarts afresh if it stops later. A start Windows refused isn't
--- tried again: a path that's wrong now will still be wrong in 5 seconds.
+-- Whether the app has said it's working on the latest snapshot, but not sent all
+-- its odds. Only while selecting: until then it has no more to say than that.
+function Calculatro.app_working()
+    return Calculatro.state_id ~= nil and Calculatro.ack_id == Calculatro.state_id
+        and Calculatro.answered_id ~= Calculatro.state_id and G.STATE == G.STATES.SELECTING_HAND
+end
+
+-- An answer to the latest snapshot means it's running, whoever started it. Once
+-- it has nothing left to send, it gets restarts afresh if it stops later. Until
+-- then it may have died working on it, and one that every hand kills would
+-- otherwise be started again forever. A start Windows refused isn't tried
+-- again: a path that's wrong now will still be wrong in 5 seconds.
 function Calculatro.check_app()
+    local wait, since = RESTART_AFTER[Calculatro.restarts + 1], Calculatro.silent_since
     if Calculatro.state_id and Calculatro.ack_id == Calculatro.state_id then
-        Calculatro.app_started, Calculatro.restarts, Calculatro.silent_since = true, 0, Calculatro.clock
-        return
+        Calculatro.app_started, Calculatro.silent_since = true, Calculatro.clock
+        if not (Calculatro.app_working() or Calculatro.searching) then
+            if Calculatro.answered_id == Calculatro.state_id then Calculatro.restarts = 0 end
+            Calculatro.heard_at = Calculatro.clock  -- it owes nothing: what's next is waited for from here
+            return
+        end
+        wait, since = wait and STALLED_AFTER, Calculatro.heard_at
     end
     if not Calculatro.app_started then return end
-    local wait = RESTART_AFTER[Calculatro.restarts + 1]
-    if wait and Calculatro.clock - Calculatro.silent_since >= wait then
+    if wait and Calculatro.clock - since >= wait then
         Calculatro.restarts = Calculatro.restarts + 1
         Calculatro.start_app()
         if Calculatro.app_started and Calculatro.restarts >= FAILED_AFTER then
