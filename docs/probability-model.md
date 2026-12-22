@@ -281,7 +281,7 @@ discard and draw only, using `evaluate_discard`.
   first), ordered fewest cards, then lowest ranks thrown away, then leftmost. But if keeping the hand is
   one of them, it's the answer alone (`search._keep_if_tied`): a discard that does no better is wasted.
   So a target nothing can make (0% whatever is thrown away) answers "Keep hand", not every discard, and so
-  does a hand that already holds its target.
+  does a hand that already holds its target. That's worked out first, and if it's certain, nothing else is.
 - `tests/test_search.py` checks it against trying every subset.
 - It works out each distinct discard once (`_relabelled`: ranks or suits the target can't tell apart
   are dropped, and relabelled when the patterns are symmetric), bounds "Any target" by its hands' own
@@ -293,11 +293,12 @@ discard and draw only, using `evaluate_discard`.
 `search.best_card_discards` groups hand cards only by whether they match (face-down ones apart, and
 each latent one on its own), so it's a handful of evaluations.
 
-A search records what it has found as it goes (`search.Progress`: its choices, their bounds, the exact
-odds found), so one given up on (`Limits.search`, sooner once its pace says it can't finish by then
+A search records what it has found as it goes (`search.Progress`: its choices, and in `search.Standings`
+their bounds and the exact odds found), so one given up on (`Limits.search`, sooner once its pace says it can't finish by then
 (`search.Pace`), or the memory limit) can still answer, from estimates
 (`search.estimated_best`, in about `Limits.search_estimate`, 5 s). The choices that could still be
-best are those whose upper bound reaches the highest lower bound or exact odds found. Each is
+best are those whose upper bound reaches the highest lower bound or exact odds found, and is above keeping
+the hand's (`Standings.possible`; so if keeping is certain, it's the answer, unmarked). Each is
 estimated as a value is ([Approximations](#approximations), kept within its bounds), in rounds that
 give each choice twice the time of the round before, starting at 20 ms at most, and drop those whose
 likely range falls below another's, then all but the half of the estimated ones with the highest upper

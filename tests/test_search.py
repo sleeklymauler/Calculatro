@@ -8,16 +8,20 @@ from itertools import combinations
 
 import pytest
 
-from calculatro.cards import parse_query
+from calculatro import search
+from calculatro.cards import CardQuery, parse_query
 from calculatro.engine import Cancelled, Estimate, Reuse, can_miss, evaluate_discard
 from calculatro.hands import combine, get_target
 from calculatro.search import (
+    KEEP,
     PACE_FROM,
     PACE_SLACK,
     Estimated,
     Pace,
+    Plan,
     Progress,
     Search,
+    Standings,
     _order,
     _relabelled,
     best_card_discards,
@@ -455,6 +459,9 @@ def test_a_search_given_up_answers_from_estimates(seed):
     targets.append(combine(targets[:2]))
     for target in targets:
         exact = best_discards(state, target)
+        if evaluate_discard(state, target, []).probability == 1:
+            assert exact == Search([[]], Fraction(1))  # settled by keeping the hand: too quick to give up on
+            continue
         progress = given_up(best_discards, state, target, rng.randint(1, 30))
         found = estimated_best(progress, None, 1.0)
         assert found.estimated is not None and found.estimated.draws
@@ -471,16 +478,17 @@ def test_a_search_records_what_it_found_before_it_was_given_up():
     state = random_state(random.Random(5))
     target = get_target("Straight")
     progress = given_up(best_discards, state, target, 700)
-    assert progress.choices and len(progress.discards) == len(progress.choices)
-    assert 0 < len(progress.exact) < len(progress.choices)
-    assert all(evaluate_discard(state, target, progress.discards[j]).probability == p
-               for j, p in progress.exact.items())
+    laid, found = progress.laid, progress.standings
+    assert laid.choices and len(laid.discards) == len(laid.choices)
+    assert 0 < len(found.exact) < len(laid.choices)
+    assert all(evaluate_discard(state, target, laid.discards[j]).probability == p for j, p in found.exact.items())
     target = combine([get_target("Flush"), get_target("Straight")])
     progress = given_up(best_discards, state, target, 700)
-    known = [j for j, high in enumerate(progress.highs) if high < 1 or progress.lows[j] > 0]
-    assert 0 < len(known) < len(progress.choices)
-    assert all(progress.lows[j] <= evaluate_discard(state, target, progress.discards[j]).probability
-               <= progress.highs[j] for j in known)
+    laid, found = progress.laid, progress.standings
+    known = [j for j, high in enumerate(found.highs) if high < 1 or found.lows[j] > 0]
+    assert 0 < len(known) < len(laid.choices)
+    assert all(found.lows[j] <= evaluate_discard(state, target, laid.discards[j]).probability <= found.highs[j]
+               for j in known)
 
 
 def estimated_choices(ranges: list) -> Search:
@@ -495,8 +503,9 @@ def estimated_choices(ranges: list) -> Search:
         return by_discard[tuple(discard)]
 
     progress = Progress()
-    progress.start(state, [[i] for i in range(5)], None, choices, estimate)
-    for discard, r in zip(progress.discards, ranges):
+    discards = [[i for i in range(5) if counts and counts[i]] for counts in choices]
+    progress.start(state, Plan([[i] for i in range(5)], None, choices, discards, {}), Standings(len(choices)), estimate)
+    for discard, r in zip(discards, ranges):
         by_discard[tuple(discard)] = r if isinstance(r, Fraction) else Estimate(sum(r) / 2, *r, 1000, True)
     found = estimated_best(progress, None, 0.2)
     assert found is not None
@@ -552,6 +561,103 @@ def test_a_search_is_overdue_once_its_pace_would_take_it_well_past_its_limit():
 def test_a_card_query_search_given_up_answers_exactly():
     """Without face-down cards in the hand's sorts, a card query's odds are quick: the answer is exact, unmarked."""
     state = random_state(random.Random(2))
-    query = parse_query("at least 2 hearts")
+    query = parse_query("at least 5 hearts")  # the hand doesn't hold them, which would settle it
     found = estimated_best(given_up(best_card_discards, state, query, 3), None, 1.0)
     assert found == best_card_discards(state, query)
+
+
+FOUR_FINGERS_SHORTCUT = [Joker("j_four_fingers"), Joker("j_shortcut")]
+
+
+@pytest.mark.parametrize("row", [
+    get_target("Straight"), combine([get_target("Straight"), get_target("Straight Flush")]),
+    parse_query("at least 1 spade")], ids=lambda row: getattr(row, "name", None) or row.text)
+def test_a_hand_certain_to_hold_its_target_is_the_answer_at_once(monkeypatch, row):
+    """Keeping the hand wins every tie, so with odds of 1 no discard's odds are worked out."""
+    hand = [card(r, SUITS[r % 4]) for r in range(2, 13)]
+    state = GameState(in_run=True, hand_size=11, discards_left=3, hand=hand, jokers=FOUR_FINGERS_SHORTCUT,
+                      unseen=[card(r, s) for s in SUITS for r in range(2, 15) if card(r, s) not in hand])
+    asked = []
+    real = search.choice_odds
+    monkeypatch.setattr(search, "choice_odds",
+                        lambda state, goal, discard, *rest: asked.append(discard) or real(state, goal, discard, *rest))
+    find = best_card_discards if isinstance(row, CardQuery) else best_discards
+    assert find(state, row) == Search([[]], Fraction(1))
+    assert asked and not any(asked)
+
+
+def test_a_hand_certain_only_of_any_of_several_is_the_answer_before_the_others_odds(monkeypatch):
+    """With its last card face down, one suit or rank away from both, the hand holds a Flush or a Straight for
+    sure, though neither alone: its own odds are worked out as soon as their sum reaches 1."""
+    hand = [*[card(r, "Hearts") for r in (5, 6, 7, 8)], Card(hidden=True)]
+    state = GameState(in_run=True, hand_size=5, discards_left=3, hand=hand,
+                      unseen=[card(2, "Hearts"), card(9, "Clubs"), card(4, "Spades")])
+    target = combine([get_target("Flush"), get_target("Straight")])
+    assert all(0 < evaluate_discard(state, get_target(h), []).probability < 1 for h in target.hands)
+    asked = []
+    real = search.choice_odds
+    monkeypatch.setattr(search, "choice_odds",
+                        lambda state, goal, discard, *rest: asked.append(discard) or real(state, goal, discard, *rest))
+    assert best_discards(state, target) == Search([[]], Fraction(1))
+    assert asked == [[], [], []]
+
+
+def test_a_search_given_up_with_the_hand_certain_keeps_it_unmarked():
+    found = Standings(3)
+    found.record((None, [KEEP]), Fraction(1))
+    progress = Progress()
+
+    def estimate(*_):
+        raise AssertionError("nothing needs estimating")
+    progress.start(random_state(random.Random(0), hand=2), Plan([[0], [1]], None, [None, (1, 0), (0, 1)],
+                                                              [[], [0], [1]], {}), found, estimate)
+    assert estimated_best(progress, None, 1.0) == Search([[]], Fraction(1))
+
+
+def test_the_standings_ask_only_for_what_can_still_be_the_answer():
+    """Two hands' odds, choice by choice, then the choices' own by upper bound: not those that can't do better
+    than keeping the hand, those whose bounds meet, or a second one with the same key."""
+    found = Standings(6, ["Flush", "Straight"])
+    keys: list[object] = [0, 1, 2, 3, 4, 5]
+    alone = {"Flush": [Fraction(n, 10) for n in (2, 1, 4, 5, 3, 3)],
+             "Straight": [Fraction(n, 10) for n in (2, 1, 0, 2, 3, 3)]}
+    found.add_hands({"Flush": keys, "Straight": keys})
+    asked = []
+    while (ask := found.next()) is not None:
+        asked.append(ask)
+        hand, js = ask
+        found.record(ask, alone[hand][js[0]])
+    assert asked == [(hand, [j]) for j in range(6) for hand in ("Flush", "Straight")]
+    assert found.bar == Fraction(1, 2) and found.exact == {2: Fraction(2, 5)}  # its bounds meet
+    assert [j for j in range(6) if found.open(j)] == [3, 4, 5]  # keeping's 0.4 at most is below 0.5
+    found.add_row([0, 1, 2, 3, "alike", "alike"])
+    assert found.left() == 2
+    first = found.next()
+    assert first == (None, [3])
+    found.again(first)
+    assert found.next() == first  # it was stopped
+    found.record(first, Fraction(11, 20))
+    second = found.next()
+    assert second == (None, [4, 5])
+    found.record(second, Fraction(11, 20))
+    assert found.next() is None and not found.undecided()
+    assert found.best() == ([3, 4, 5], Fraction(11, 20))
+
+    tied = Standings(2)  # a discard no better than keeping the hand can't be the answer
+    tied.record((None, [KEEP]), Fraction(1, 2))
+    tied.highs[1] = Fraction(1, 2)
+    assert not tied.undecided()
+
+
+@pytest.mark.parametrize("hands", [("Flush",), ("Flush", "Straight")])
+def test_the_pace_counts_the_discards_while_keeping_a_face_down_hand_is_worked_out(monkeypatch, hands):
+    """Keeping it can take seconds, so a search that can't finish has to be given up on during it."""
+    state = random_state(random.Random(0))
+    state = replace(state, hand=[*state.hand[:-1], Card(hidden=True)], unseen=[*state.unseen, state.hand[-1]])
+    progress, left = Progress(), []
+    real = search.choice_odds
+    monkeypatch.setattr(search, "choice_odds",
+                        lambda state, goal, discard, *rest: left.append((discard, progress.pace.left()))
+                        or real(state, goal, discard, *rest))
+    best_discards(state, combine([get_target(h) for h in hands]), None, progress)
+    assert left[0][0] == [] and left[0][1] >= len(left) // 2 > 5

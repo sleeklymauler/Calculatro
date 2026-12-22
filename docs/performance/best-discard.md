@@ -21,6 +21,22 @@ requirements of the target are interchangeable, so the search enumerates how
 many to discard from each group (`_groups`) rather than which cards. A hand
 with a pair or a few cards that count towards nothing has far fewer choices.
 
+### Keeping the hand first
+
+Keeping the hand wins every tie, so once its odds are 1 it's the answer, and
+no discard's odds are worked out. Its own take under a millisecond without
+face-down cards, so they come before anything else, even the choices' relabel
+keys. (With face-down cards they can take seconds, so the other choices are
+lined up behind it first, for `search.Pace` to count.) More generally, a
+choice whose upper bound is no higher than keeping's odds is left out. On
+2026-12-21 it took "Any target" with Four Fingers and Shortcut on 10 cards, which
+hold a Straight, from 1.7 s to 3 ms, and the 11-card hand holding a Full House
+from 290 ms to 5 ms.
+
+Which odds to work out next, and which choices are out, is up to
+`search.Standings`, for the search in one process and for the one spread over
+several alike.
+
 ### Relabelling ranks and suits
 
 `_relabelled` gives each discard a key that's equal for two discards only if
@@ -59,17 +75,17 @@ as their sum (or 1). Each hand alone is much cheaper to work out than all of
 them together: the union is split by suit with the other hands' patterns in
 every term (see [engine.md](engine.md#splitting-by-suit)). So the search
 first works out each hand's odds for every choice, then takes the choices by
-that upper bound, highest first, and stops as soon as the bound is below the
+that upper bound, highest first, and leaves out those whose bound is below the
 best exact odds found (or below the best single hand's odds anywhere). A
 choice whose bounds meet (one hand alone is certain, say) needs no exact
-calculation either. Ties must be exact, so only bounds strictly below are
-cut.
+calculation either. Ties between discards must be exact, so only bounds
+strictly below are cut, but for keeping the hand's (above).
 
 How much this saves depends on how likely the hands are. Without jokers,
 Flush + Straight + Full House on 8 cards needs the exact odds of a few
-choices out of 219. With Four Fingers and Shortcut the benchmark hands
-already hold a Straight, so the best odds are 1, and over 100 choices have a
-sum of at least 1. The next section is what saves those.
+choices out of 219. When a discard is certain to make one but the hand doesn't
+hold it yet, many choices can have a sum of at least 1. The next section is
+what saves those.
 
 ### A draw that misses
 
@@ -92,9 +108,7 @@ forced card's patterns take a while to build. It tests the kept hands first,
 since a choice that already holds the target can't miss, and sampling for it
 would be wasted.
 
-The check costs a little where it can't help: choices whose odds were already
-known through relabelling now pay for it too. "10 cards, Flush" with Smeared
-went from 4 ms to 14 ms, and a few other single hands by under 10 ms.
+It's tried once for the choices alike by relabelling, as the exact odds are.
 
 ## Sharing the engine's work: `engine.Reuse`
 
@@ -188,8 +202,7 @@ took the 11-card hand holding a Full House from 3.5 s to about 0.5 s.
   seconds on 11-card hands (the scenario "11 cards, holding no target": 4.7 s
   on one core, 1.8 s on 4 and 1.1 s on 8, on 2026-12-11). The
   sum bound is 1 for over 400 of about 1000 choices, a miss proves nothing since the best is below 1 too, and each exact union
-  costs about 10 ms, so that's almost all the time. Four Fingers + Shortcut on
-  8 cards was the same (about 2 s), but now takes under 0.2 s.
+  costs about 10 ms, so that's almost all the time.
 - **Crimson Heart with no discards left**, where the selection is played and
   the boss then swaps which joker is debuffed (`engine.rules_after`): each
   odds value averages over the rules left by the swap, and the search can
