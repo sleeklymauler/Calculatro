@@ -47,11 +47,11 @@ engine can import it. Cancelling is the caller's `check`, which raises.
 """
 
 from bisect import bisect
+from collections import Counter
 from collections.abc import Callable, Collection, Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
-from functools import cache
-from itertools import batched, combinations_with_replacement, groupby, pairwise
+from itertools import batched, groupby, pairwise
 from math import comb, factorial, prod
 from random import Random
 
@@ -102,30 +102,47 @@ class Posterior:
     total: Fraction  # the weights' sum; 0 if no assignment fits the observations
 
 
-@cache
-def orders(chains: tuple[tuple[int, ...], ...]) -> int:
+type Chains = tuple[tuple[int, ...], ...]
+
+_orders: dict[Chains, int] = {}  # what `orders` has counted (functools.cache would count `check` as part of the key)
+
+
+def orders(chains: Chains, check: Callable[[], None] = lambda: None) -> int:
     """How many orders of the items 0..n-1 keep the order of each chain.
 
     The items are those in the chains, numbered by first appearance. Counted
     over subsets: an item can come next once its predecessor in each chain has.
+    Only the subsets reached that way are kept, a size at a time: the chains
+    leave few of them, where all 2^n of a deck of copies wouldn't fit in memory.
     """
+    known = _orders.get(chains)
+    if known is not None:
+        return known
     n = 1 + max((x for chain in chains for x in chain), default=-1)
     before = [0] * n
     for chain in chains:
         for a, b in pairwise(chain):
             before[b] |= 1 << a
-    ways = [0] * (1 << n)
-    ways[0] = 1
-    for mask in range(1 << n):
-        if not ways[mask]:
-            continue
-        for x in range(n):
-            if not mask >> x & 1 and before[x] & mask == before[x]:
-                ways[mask | 1 << x] += ways[mask]
-    return ways[-1]
+    items = [(1 << x, before[x]) for x in range(n)]
+    layer = {0: 1}  # each subset of one size that can come first: its orders
+    steps = 0
+    for _ in range(n):
+        following: dict[int, int] = {}
+        for mask, ways in layer.items():
+            steps += 1
+            if steps % 256 == 0:
+                check()
+            for bit, needs in items:
+                if not mask & bit and needs & mask == needs:
+                    after = mask | bit
+                    following[after] = following.get(after, 0) + ways
+        layer = following
+    found = _orders[chains] = sum(layer.values())  # the full set's, or none if the chains contradict each other
+    return found
 
 
-def tie_factor(members: Sequence[int], observations: Sequence[Observation]) -> Fraction:
+def tie_factor(members: Sequence[int], observations: Sequence[Observation],
+               check: Callable[[], None] = lambda: None) -> Fraction:
     """The share of a tie group's orders that every observation agrees with:
     each of its t! orders is equally likely, and one order holds in every sort."""
     if len(members) < 2:
@@ -139,7 +156,7 @@ def tie_factor(members: Sequence[int], observations: Sequence[Observation]) -> F
             if card_id in inside:
                 chain.append(number.setdefault(card_id, len(number)))
         chains.append(tuple(chain))
-    return Fraction(orders(tuple(chains)), factorial(len(members)))
+    return Fraction(orders(tuple(chains), check), factorial(len(members)))
 
 
 def _face_up_bound(entries: Sequence[int], face_up: dict[int, Printed], mode: str) -> tuple[int, int] | None:
@@ -179,7 +196,8 @@ class _Setup:
 
 
 def _setup(observations: Sequence[Observation], observed: Sequence[ObservedCard], unseen: Sequence[Card],
-           allowed: Callable[[Card], bool], extra: Sequence[ObservedCard], skip: Collection[int]) -> _Setup | None:
+           allowed: Callable[[Card], bool], extra: Sequence[ObservedCard], skip: Collection[int],
+           check: Callable[[], None]) -> _Setup | None:
     """The _Setup for these, leaving out the latent cards with ids in `skip`; None
     if the face-up cards alone already contradict the observations."""
     if skip:
@@ -212,7 +230,7 @@ def _setup(observations: Sequence[Observation], observed: Sequence[ObservedCard]
     face_up_groups: dict[Printed, list[int]] = {}
     for card_id, key in face_up.items():
         face_up_groups.setdefault(key, []).append(card_id)
-    face_up_factor = {key: tie_factor(members, observations) for key, members in face_up_groups.items()}
+    face_up_factor = {key: tie_factor(members, observations, check) for key, members in face_up_groups.items()}
     if not all(face_up_factor.values()):
         return None
 
@@ -293,7 +311,7 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
     could be, are summed by walking the unseen cards in its order instead
     (_walked), which can also merge deals alike up to a `symmetry`.
     """
-    s = _setup(observations, observed, unseen, allowed, extra, skip)
+    s = _setup(observations, observed, unseen, allowed, extra, skip, check)
     if s is None:
         return Posterior((), Fraction(0))
     # The face cards left for the marked cards in no sort: weighed by how many the unmarked slots take.
@@ -351,7 +369,7 @@ def summed(observations: Sequence[Observation], observed: Sequence[ObservedCard]
         members = face_up_groups.get(key, [])
         if len(members) + len(latent) < 2:
             return Fraction(1)
-        return tie_factor(members + [ids[k] for k in latent], observations) / face_up_factor.get(key, 1)
+        return tie_factor(members + [ids[k] for k in latent], observations, check) / face_up_factor.get(key, 1)
 
     labels: list[dict[int, int]] = [{} for _ in range(n)]
     label_ids: dict[Hashable, int] = {}
@@ -500,9 +518,9 @@ def _chain(s: _Setup) -> list[int] | None:
 
 
 def walkable(observations: Sequence[Observation], observed: Sequence[ObservedCard], unseen: Sequence[Card],
-             allowed: Callable[[Card], bool]) -> bool:
+             allowed: Callable[[Card], bool], check: Callable[[], None] = lambda: None) -> bool:
     """Whether `summed` adds up these latent cards by walking the unseen cards in one order (`_walked`)."""
-    s = _setup(observations, observed, unseen, allowed, (), ())
+    s = _setup(observations, observed, unseen, allowed, (), (), check)
     return s is not None and _chain(s) is not None
 
 
@@ -775,7 +793,7 @@ def windows(observations: Sequence[Observation], observed: Sequence[ObservedCard
     sum, if they have at most WINDOW_SETS sets: the rest are left to `summed`,
     which is as exact, if slower.
     """
-    s = _setup(observations, observed, unseen, allowed, (), ())
+    s = _setup(observations, observed, unseen, allowed, (), (), check)
     if s is None:
         return []
     n = len(s.ids)
@@ -840,18 +858,19 @@ def _uniform(s: _Setup, slots: Sequence[int], values: Sequence[int], ids: frozen
         return False
     post = summed(observations, observed, unseen, allowed, (), _card_of, check,
                   skip=[i for i in s.ids if i not in ids])
-    # Each multiset of the candidates, with the number of sets of copies it is.
-    sets: dict[tuple[int, ...], int] = {}
-    for picked in combinations_with_replacement(values, size):
-        ways = prod(comb(s.counts[v], picked.count(v)) for v in set(picked))
-        if ways:
-            sets[picked] = ways
-    if len(post.branches) != len(sets):
+    if not post.total:
         return False
-    index = {card: v for v, card in enumerate(s.cards)}
+    # A branch is a multiset of the candidates, and should weigh as much as the sets of copies it stands for.
+    # If they all do, none is missing: the weights add up to the total, so the sets do to all there are.
     each = post.total / comb(total, size)
-    return all(b.weight == each * sets.get(tuple(sorted(index[c] for c in [*(c for _, c in b.cards), *b.discarded])), 0)
-               for b in post.branches)
+    counts = {card: s.counts[v] for v, card in enumerate(s.cards)}
+    for i, b in enumerate(post.branches):
+        if i % 256 == 0:
+            check()
+        picked = Counter([*(c for _, c in b.cards), *b.discarded])
+        if b.weight != each * prod(comb(counts[c], taken) for c, taken in picked.items()):
+            return False
+    return True
 
 
 def _card_of(hand: int | None, card: Card) -> Card:
