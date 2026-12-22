@@ -66,7 +66,7 @@ G = {
     card('Queen', 12, 'Hearts'), card('Queen', 12, 'Spades'),
     card('9', 9, 'Clubs', {seal = 'Red', highlighted = true}),
     card('9', 9, 'Diamonds', {edition = 'foil', highlighted = true}),
-    card('2', 2, 'Hearts', {facing = 'back'}),
+    card('2', 2, 'Hearts', {facing = 'back', wheel_flipped = true}),
   }},
   play = {cards = {}},
   deck = {T = {w = 2.25}, cards = {

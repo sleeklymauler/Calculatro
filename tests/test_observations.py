@@ -151,6 +151,25 @@ def test_a_card_the_mark_drew_says_so_once_discarded(game):
     assert state.observed[1] == ObservedCard(discarded=True, marked=True) and state.marked == 1
 
 
+def test_a_card_a_tarot_changed_can_be_any_card_in_the_next_sort(game):
+    # Strength on a King under The Mark: the Ace it leaves face down isn't taken for a face card.
+    game.rt.execute("G.GAME.blind = {name = 'The Mark'}")
+    down, low = game.card("KS", "back"), game.card("6S")
+    game.deal([down, low], [game.card("QC"), game.card("2C")])
+    assert parsed(game).observed[0] == ObservedCard(hand=0, marked=True)
+    game.rt.execute("G.STATE = G.STATES.PLAY_TAROT")
+    game.flip(down)
+    game.frame()
+    down.base.id, down.base.value = 14, "Ace"
+    game.flip(down)
+    game.frame()
+    game.rt.execute("G.STATE = G.STATES.SELECTING_HAND")
+    game.sort("desc", [down, low])
+    state = parsed(game)
+    assert state.observed[0] == ObservedCard(hand=0) and state.marked == 0
+    assert game.possible(down) == {(14, "Spades"), (12, "Clubs")}
+
+
 def test_earlier_sorts_go_out_in_the_order_recorded(game):
     # Sorted by rank, by suit, then a discard and a draw sorted by suit again.
     nine, left, right, six = game.card("9H"), game.card("8C", "back"), game.card("7C", "back"), game.card("6S")
@@ -187,6 +206,7 @@ def test_a_face_down_card_gone_anywhere_else_is_left_out(two_sorts):
     # Not in hand, not turned up, and not marked face down in the discard pile (so
     # turned up there): nothing the mod knows of does that, so it's dropped.
     g, high, left, right, low = two_sorts
+    right.ability.wheel_flipped = None
     g.set_area("hand", [low, high, left])
     g.set_area("discard", [right])
     g.frame()
