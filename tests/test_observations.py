@@ -414,10 +414,8 @@ def test_impossible_evidence_is_not_malformed():
     [{"mode": "desc", "cards": [{"id": 0, "hand": 1}]}, {"mode": "suit desc", "cards": [{"id": 0, "hand": 2}]}],
     [{"mode": "desc", "cards": [{"id": 0, "hand": 1}]}, {"mode": "suit desc", "cards": [{"id": 0, "stone": True}]}],
     # Printed values.
-    [{"mode": "desc", "cards": [{"id": 0, "rank_id": 1, "suit": "Hearts"}]}],
-    [{"mode": "desc", "cards": [{"id": 0, "rank_id": 15, "suit": "Hearts"}]}],
     [{"mode": "desc", "cards": [{"id": 0, "rank_id": "9", "suit": "Hearts"}]}],
-    [{"mode": "desc", "cards": [{"id": 0, "rank_id": 9, "suit": "Stars"}]}],
+    [{"mode": "desc", "cards": [{"id": 0, "rank_id": 9, "suit": ["Hearts"]}]}],
     # Hand indices.
     [{"mode": "desc", "cards": [{"id": 0, "hand": 3}]}],
     [{"mode": "desc", "cards": [{"id": 0, "hand": -1}]}],
@@ -439,6 +437,17 @@ def test_malformed_observations_raise(observations):
     discard = [{"hidden": True}, {"rank_id": 2, "suit": "Clubs"}]
     with pytest.raises(MalformedState):
         GameState.from_json({**snapshot(), "discard": discard, "observations": observations})
+
+
+@pytest.mark.parametrize("odd", [{"rank_id": 9, "suit": "Stars"}, {"rank_id": 1, "suit": "Hearts"},
+                                 {"rank_id": 15, "suit": "Hearts"}])
+def test_another_mods_card_in_a_sort_loses_only_the_sorts(odd):
+    """Where the sort puts it isn't known, but the rest of the snapshot is still good."""
+    state = GameState.from_json(snapshot(
+        {"mode": "desc", "cards": [nine(0), {"id": 1, "hand": 1}]},
+        {"mode": "suit desc", "cards": [{"id": 2, **odd}, {"id": 1, "hand": 1}]}))
+    assert state.observations == () and state.observed == ()
+    assert len(state.hand) == 3 and all(c.latent is None for c in state.hand)
 
 
 def test_discarded_needs_a_face_down_card_in_the_discard_pile():

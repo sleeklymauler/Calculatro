@@ -159,7 +159,8 @@ imports from `engine` itself, which re-exports what it uses (`engine/__init__.py
   it's part of `odds_basis` and `search_basis`, so changing it tries again what was given up on. Deadlines are
   wall-clock: on one core, a search and the odds job share the interpreter lock, so with both running each
   gets about half its time's work done, and a value may be given up on that would finish alone (with worker
-  processes, each task has a process to itself). A part stopped by a limit is `worker.TooSlow`; one stopped by a new state still
+  processes, each task has a process to itself). Time the computer sleeps doesn't count: the limits go by
+  `clock.monotonic`, which the watchdog ticks, and which leaves out any gap of over 2 s between ticks. A part stopped by a limit is `worker.TooSlow`; one stopped by a new state still
   raises `Cancelled`. Python gives a stopped calculation's memory back to Windows as it unwinds (2 GB in
   about 0.4 s), so the limit is on the app's memory, not its growth; the watchdog stops nothing for
   memory again until it falls below the limit or 2 s pass (`grace`), so another job's next part isn't
@@ -318,7 +319,10 @@ installed mod's `launch.txt` (skip with `-NoAutoStart`).
   copies it prefers `Calculatro` and logs a warning. A custom `--mod-dir` isn't supported, since
   `love.filesystem` can't reach it.
 - **Restarting.** It starts it again after 5, 15 and 45 seconds with no answer to the latest snapshot,
-  counted afresh once it answers (`Calculatro.check_app`). A start Windows refuses isn't retried.
+  counted afresh once it has answered in full (`Calculatro.check_app`). It may also die after answering
+  `pending`, or some of the odds, or while searching: then it's started again after 90 seconds with nothing
+  new from it, longer than any one value or search takes. That's only while selecting, since until then
+  `pending` is its whole answer. A start Windows refuses isn't retried.
 - **Stopping.** With `--game-pid` the app exits when the game does (`process.exited`).
 - **One instance per state file.** With `--game-pid` the app exits at once if another instance is
   watching the same state file: a `Local\Calculatro-<hash of the path>` mutex
@@ -392,10 +396,10 @@ commit SHA, with the version in a comment, and Dependabot updates both.
 A snapshot of another schema (the previous version's file at startup, or a mod not reinstalled after
 an update) raises `state.SchemaMismatch`, which `FileStateSource.poll` skips with one message on
 stderr until the file changes, rather than stopping the app. So does one of the right schema that
-can't be decoded (invalid UTF-8, not JSON) or whose fields have the wrong shapes
+can't be decoded (invalid UTF-8, not JSON, a number of thousands of digits) or whose fields have the wrong shapes
 (`state.MalformedState`, from `FileStateSource.read` or `GameState.from_json`). Only shapes are
-checked, not ranges, and of the scalars only those that must be text, since the encoder can write the
-game's numbers as floats or `null`. The message isn't repeated while the same error recurs.
+checked, not ranges, and of the scalars only those that must be text and the cards' ranks (whole numbers, or
+none), since the encoder can write the game's numbers as floats or `null`. The message isn't repeated while the same error recurs.
 
 The mod ignores an odds file of another schema. If it answers one of this session's snapshots (an app of
 another version), the mod reports it once to the Lovely console and `calculatro.log`. One that doesn't
@@ -448,7 +452,8 @@ may be the last session's file, which the app replaces once it answers, so it's 
   pile's `{hidden: true}` cards). A card in several sorts has the same id. `GameState.from_json` checks them
   more than other fields (`state._observations`: ids, kinds, ranks, suits and hand indices must agree,
   and there can't be more discarded ones, marked or not, than the discard pile's `{hidden: true}` cards
-  marked alike) and
+  marked alike; but a rank or suit the game doesn't have, from another mod, only drops all the
+  observations, since where the sort puts it isn't known) and
   renumbers the ids by first appearance into `GameState.observations` and `observed`, and gives each
   face-down hand card in them its id (`Card.latent`). The odds use them
   ([probability-model.md](probability-model.md#face-down-cards-in-the-hands-sorts)), so they're part of

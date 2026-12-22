@@ -15,9 +15,9 @@ from functools import cached_property
 from itertools import accumulate
 from math import sqrt
 from random import Random
-from time import monotonic
 
 from ..cards import CardQuery
+from ..clock import monotonic
 from ..hands import ClassKey, Target, card_key
 from ..posterior import Branch, Deals
 from ..rules import Rules

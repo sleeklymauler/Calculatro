@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 import calculatro.__main__ as cli
-from calculatro import __version__, tasks
+from calculatro import __version__, tasks, text
 from calculatro.engine import Cancelled, Estimate
 from calculatro.search import Plan, Search, Standings
 from calculatro.state import SCHEMA
@@ -135,3 +135,12 @@ def test_a_state_file_it_cant_read(tmp_path, odds, contents, error):
         path.write_text(contents, encoding="utf-8")
     code, out, err = odds(path)
     assert code == 1 and out == "" and err.startswith(f"Can't read {path}") and error in err
+
+
+@pytest.mark.parametrize(("p", "shown"), [
+    (Fraction(0), "  0.00%"), (Fraction(1, 30000), " <0.01%"), (Fraction(1, 10000), "  0.01%"),
+    (Fraction(1, 2), " 50.00%"), (Fraction(9999, 10000), " 99.99%"), (Fraction(29999, 30000), ">99.99%"),
+    (Fraction(1), "100.00%"),
+])
+def test_odds_never_round_to_certain(p, shown):
+    assert text._pct(p) == shown

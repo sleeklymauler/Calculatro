@@ -16,12 +16,24 @@ SUIT_SHORT = {"Spades": "♠", "Hearts": "♥", "Clubs": "♣", "Diamonds": "♦
 
 
 def _text(d: dict[str, Any], key: str) -> str | None:
-    """A field that's text or absent. Numbers aren't checked like this: the mod's
-    encoder can write the game's as floats or null, and they'd reject real snapshots."""
+    """A field that's text or absent. Most numbers aren't checked like this: the mod's
+    encoder can write the game's as floats or null, and they'd reject real snapshots
+    (`_number`)."""
     value = d.get(key)
     if value is not None and not isinstance(value, str):
         raise TypeError(f"{key} is a {type(value).__name__}, not a string")
     return value
+
+
+def _rank_id(d: dict[str, Any]) -> int | None:
+    """A card's `rank_id`: a whole number, which may be written as a float, or absent. Anything else (another
+    mod's rank, say) would fail in the engine."""
+    value = d.get("rank_id")
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float) or value != value // 1:
+        raise TypeError(f"rank_id is {value!r}, not a whole number")
+    return int(value)
 
 
 @dataclass(frozen=True)
@@ -48,11 +60,11 @@ class Card:
     def from_json(cls, d: dict[str, Any]) -> Card:
         return cls(
             rank=_text(d, "rank"),
-            rank_id=d.get("rank_id"),
+            rank_id=_rank_id(d),
             suit=_text(d, "suit"),
-            enhancement=d.get("enhancement"),
-            edition=d.get("edition"),
-            seal=d.get("seal"),
+            enhancement=_text(d, "enhancement"),
+            edition=_text(d, "edition"),
+            seal=_text(d, "seal"),
             debuff=bool(d.get("debuff", False)),
             hidden=bool(d.get("hidden", False)),
             marked=bool(d.get("hidden", False)) and d.get("marked") is True,
@@ -164,8 +176,13 @@ def _int(value: Any, what: str) -> int:
     return value
 
 
+class _UnknownPlace(Exception):
+    """An observed card is of a rank or suit the game doesn't have (another mod's), so where the sort puts it
+    isn't known."""
+
+
 def _observed_card(raw: Any, hand: list[Card]) -> tuple[int, ObservedCard]:
-    """An observation's entry: its id and what it says the card is."""
+    """An observation's entry: its id and what it says the card is. Raises _UnknownPlace for another mod's."""
     if not isinstance(raw, dict):
         raise TypeError(f"an observed card is a {type(raw).__name__}, not an object")
     card_id = _int(raw.get("id"), "an observed card's id")
@@ -185,9 +202,11 @@ def _observed_card(raw: Any, hand: list[Card]) -> tuple[int, ObservedCard]:
             raise ValueError(f"observed card {card_id} is at hand index {index}, which isn't a face-down card")
         return card_id, ObservedCard(hand=index, marked=hand[index].marked)
     rank_id = _int(raw.get("rank_id"), "an observed card's rank_id")
-    suit = raw.get("suit")
+    suit = _text(raw, "suit")
+    if suit is None:
+        raise ValueError(f"observed card {card_id} has a rank and no suit")
     if not 2 <= rank_id <= 14 or suit not in SUITS:
-        raise ValueError(f"observed card {card_id} is rank {rank_id!r} of suit {suit!r}")
+        raise _UnknownPlace
     return card_id, ObservedCard(rank_id=rank_id, suit=suit)
 
 
@@ -200,6 +219,8 @@ def _observations(raw: Any, hand: list[Card],
     ... by first appearance, so equal evidence parses equal. Only the shape is
     checked here: evidence no deal fits (face-up cards out of order, say) is
     well-shaped, and is for the odds to set aside, not a malformed snapshot.
+    With a card of another mod's rank or suit in one, there are none: the rest
+    of the snapshot is still good, and the odds do without the sorts.
     """
     # An empty Lua table may arrive as {} instead of [].
     if not raw:
@@ -218,7 +239,10 @@ def _observations(raw: Any, hand: list[Card],
         entries = observation.get("cards") or []
         if not isinstance(entries, list):
             raise TypeError(f"an observation's cards are a {type(entries).__name__}, not a list")
-        cards = [_observed_card(entry, hand) for entry in entries]
+        try:
+            cards = [_observed_card(entry, hand) for entry in entries]
+        except _UnknownPlace:
+            return (), ()
         ids = [card_id for card_id, _ in cards]
         if len(set(ids)) != len(ids):
             raise ValueError(f"observation {mode!r} has an id more than once")
@@ -304,8 +328,8 @@ class GameState:
         Raises SchemaMismatch for one of another schema, and MalformedState for
         one whose fields aren't what the schema says (a hand-edited file or a
         bug in the mod). Only shapes are checked, not ranges, and of the scalars
-        only those that must be text (`_text`); the numbers are made whole, or
-        their default (`_number`). The exception is the observations
+        only those that must be text (`_text`) and the cards' ranks (`_rank_id`);
+        the other numbers are made whole, or their default (`_number`). The exception is the observations
         (`_observations`), whose ids, cards and hand indices must agree.
         """
         if not isinstance(d, dict):
@@ -315,7 +339,7 @@ class GameState:
             raise SchemaMismatch(schema)
         try:
             return cls._parse(d)
-        except (TypeError, AttributeError, KeyError, ValueError) as e:
+        except (TypeError, AttributeError, KeyError, ValueError, OverflowError) as e:
             raise MalformedState(f"{type(e).__name__}: {e}") from e
 
     @classmethod

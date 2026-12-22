@@ -7,13 +7,13 @@ engine's and the search's results.
 """
 
 import threading
-import time
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from threading import Event
 
 from . import search
 from .cards import CardQuery
+from .clock import monotonic
 from .engine import (
     CancelFlag,
     DiscardOutcome,
@@ -81,12 +81,12 @@ class Paced:
 
     def __init__(self, attempt: Attempt, pace: Pace, limit: float):
         self.attempt, self.pace, self.limit = attempt, pace, limit
-        self.begun = self.next = time.monotonic()
+        self.begun = self.next = monotonic()
 
     def is_set(self) -> bool:
         if self.attempt.is_set():
             return True
-        now = time.monotonic()
+        now = monotonic()
         if now < self.next:
             return False
         self.next = now + PACE_EVERY

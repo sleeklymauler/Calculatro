@@ -11,12 +11,12 @@ it can't be one of them, which doesn't depend on the order they're found in.
 import itertools
 import math
 import queue
-import time
 from fractions import Fraction
 from typing import cast
 
 from . import search, tasks
 from .cards import CardQuery
+from .clock import monotonic
 from .hands import Target, get_target
 from .pool import Future, Runner
 from .state import GameState
@@ -98,14 +98,14 @@ class _Spread:
         others beside it (it's to be started again). Raises _GivenUp at a limit, and what the task raised."""
         while True:
             self.set_deadline()
-            wait = 0.05 if self.deadline is None else self.deadline - time.monotonic()
+            wait = 0.05 if self.deadline is None else self.deadline - monotonic()
             if wait <= 0 or self.overdue():
                 raise _GivenUp(TIME)
             try:
                 future = self.done.get(timeout=min(wait, tasks.PACE_EVERY))
             except queue.Empty:
                 continue
-            if self.deadline is None and self.set_deadline() <= time.monotonic():
+            if self.deadline is None and self.set_deadline() <= monotonic():
                 raise _GivenUp(TIME)  # the first task started and the limit passed while waiting for it
             if future not in self.flying:
                 continue  # dropped
@@ -127,7 +127,7 @@ class _Spread:
         """Whether the search's pace says it can't finish by its deadline (`search.Pace.overdue`)."""
         if self.deadline is None:
             return False
-        now = time.monotonic()
+        now = monotonic()
         self.pace.running = {f: f.started for f in self.choices if f.started is not None and not f.done()}
         return self.pace.overdue(now - (self.deadline - self.limits.search), self.limits.search, now, self.most)
 
@@ -136,7 +136,7 @@ class _Spread:
         first = self.first
         assert first is not None  # it's asked once a task has started
         if self.deadline is None and (first.started is not None or first.done()):
-            self.deadline = (first.started or time.monotonic()) + self.limits.search
+            self.deadline = (first.started or monotonic()) + self.limits.search
         return math.inf if self.deadline is None else self.deadline
 
     def alone(self, task: tasks.Task) -> object:

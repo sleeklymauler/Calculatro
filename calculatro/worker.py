@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, cast
 
+from .clock import monotonic
 from .engine import Cancelled, gc_paused
 
 # What stopped a part of a job besides the job being cancelled (`Attempt.reason`).
@@ -47,7 +48,7 @@ class Attempt:
     `reason` says which: TIME, MEMORY, or the job's reason (`Job.cancel`)."""
 
     def __init__(self, seconds: float):
-        self.deadline = time.monotonic() + seconds
+        self.deadline = monotonic() + seconds
         self.reason: str | None = None
         self.crowded = False  # stopped for memory with others running (`Watchdog`)
         self._event = threading.Event()
@@ -66,7 +67,8 @@ class Attempt:
 
 class Watchdog:
     """The thread that stops attempts (`Attempt.stop`): each one at its
-    deadline (TIME), and those running while the app uses more than
+    deadline (TIME, by a clock that stops while the computer sleeps, which it
+    keeps ticking: clock.Clock), and those running while the app uses more than
     `memory_limit` bytes (MEMORY), `memory` being a reading of what it uses,
     its worker processes included (pool.ProcessRunner).
 
@@ -116,7 +118,7 @@ class Watchdog:
         """Stops the attempts over a limit now (the thread does this every `period`)."""
         with self._lock:
             attempts = list(self._attempts)
-        now = time.monotonic()
+        now = monotonic()
         for attempt in attempts:
             if now >= attempt.deadline:
                 attempt.stop(TIME)
@@ -158,14 +160,18 @@ class Watchdog:
         return [max(remote, key=lambda found: found[0])[1]]
 
     def _run(self) -> None:
+        monotonic.start()
         while True:
             with self._lock:
                 idle = not self._attempts
                 if idle:
                     self._wake.clear()
             if idle:
+                monotonic.stop()
                 self._wake.wait()
+                monotonic.start()
                 continue
+            monotonic.tick()
             self.check()
             time.sleep(self.period)
 
