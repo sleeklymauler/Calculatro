@@ -1,8 +1,9 @@
-"""The perf scenarios' exact results, checked by a plain `pytest` (and so in CI).
+"""The perf scenarios' exact results, without timings.
 
+A plain `pytest` (and so CI) checks all but those in SLOW, which are marked
+`slow`: `pytest -m slow` checks them, as .github/workflows/fuzz.yml does weekly.
 test_perf.py checks the same results along with timings, which need this
-machine's baseline.json. These tests take no timings and need no baseline, and
-leave out the scenarios in SLOW, which `pytest -m perf` still checks.
+machine's baseline.json. These tests need no baseline.
 """
 
 import pytest
@@ -89,6 +90,7 @@ def test_every_scenario_has_an_expected_result():
     assert sorted(SLOW - ids) == [], "SLOW names scenarios that are gone"
 
 
-@pytest.mark.parametrize("scenario", [s for s in SCENARIOS if s.id not in SLOW], ids=lambda s: s.id)
+@pytest.mark.parametrize("scenario", [
+    pytest.param(s, id=s.id, marks=pytest.mark.slow if s.id in SLOW else ()) for s in SCENARIOS])
 def test_scenario_result(scenario: Scenario):
     assert str(scenario.run()) == EXPECTED[scenario.id]

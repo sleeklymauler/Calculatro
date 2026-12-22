@@ -369,6 +369,8 @@ hand to check before a release.
 `--fuzz-base` (a million or more, printed at the top of the run), so the fuzz tests cover new states without
 slowing pull requests. If a seed fails, it opens a "Fuzz tests failed" issue with the command to run each failing
 seed again, or comments on the one already open. Run it by hand to choose the base or the number of seeds.
+A second job there checks the exact results of the slowest performance scenarios (`pytest -m slow`), which CI leaves
+out, and opens a "Slow scenarios failed" issue if one is wrong.
 
 The versions in `pyproject.toml`, `lovely.toml`, `Calculatro.json` and `calculatro/__init__.py` must
 match (and `-Tag`, if given). Each is read by a different program (packaging, Lovely, Steamodded's mod list,
