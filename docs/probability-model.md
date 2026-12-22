@@ -169,8 +169,9 @@ the cards around it, and says what's left to draw. When the mod trusts the hand'
 - **DNA.** With 2 or more copies of a face-down card played alone, they're the same unknown card, not
   that many separate unseen ones: it's branched on too, with no evidence (`_posterior_for`).
 - **The Mark** with the challenges' `flipped_cards` modifier can flip any card, which the Mark model
-  doesn't allow, so the mod sends no sorts then. Changing a face-down card's rank mid-round can leave a
-  marked card that isn't a face card any more. That isn't modelled. Selling or gaining Pareidolia is: a
+  doesn't allow, so the mod sends no sorts then. A consumable that changes a face-down card (Strength,
+  Death) turns it up and back down, which ends its mark: from then on it can be any unseen card, a face
+  card or not. Selling or gaining Pareidolia doesn't: a
   card is marked or not by the rule when it was drawn ([blinds.md](blinds.md#face-down-cards-blindstay_flipped)).
 - **Speed.** Measured as the sorts were added ([performance/face-down.md](performance/face-down.md#what-made-it-fast)). One or two
   face-down cards in sorts take milliseconds for a single target, or 0.3-2.2 s for Four Fingers + Shortcut

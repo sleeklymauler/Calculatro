@@ -60,7 +60,7 @@ def test_a_hand_from_the_game(game):
     deck = ["AS", "QS", "9S", "7S", "5S", "AH", "KH", "KH", "JH", "9H",
             "KC", "QC", "JC", "TC", "9C", "8C", "6C", "5C", "4C", "2C", "QD", "JD", "9D", "8D", "6D", "5D", "2D"]
     discards = ["3D", "4D", "TD", "2H", "3H", "5H", "6H", "8H", "TH", "QH", "4S", "6S", "8S", "TS", "KS"]
-    game.set_area("discard", [game.card(c, "back") for c in discards])
+    game.set_area("discard", [game.flip(game.card(c)) for c in discards])
     by_rank = [*(seen[c] for c in ("AC", "AD", "KD", "JS", "7H", "7C", "7D")), down, seen["3S"], seen["2S"]]
     game.deal(by_rank, [game.card(c) for c in deck])
     assert len(game.mod.unseen_pool()) == 28
@@ -119,8 +119,7 @@ def test_a_whole_hand_face_down_sorted_both_ways_is_exact(game):
 
 def test_a_card_discarded_face_down_is_still_possible(game):
     down, gone = game.card("8C", "back"), game.card("8S", "back")
-    gone.ability.wheel_flipped = True
-    game.set_area("discard", [gone, game.card("8H", "back")])  # 8H was discarded face up
+    game.set_area("discard", [gone, game.flip(game.card("8H"))])  # 8H was discarded face up
     game.deal([game.card("9H"), down, game.card("7D")], [game.card("2C")])
     assert game.possible(down) == {(8, "Clubs"), (8, "Spades")}
 
@@ -246,8 +245,7 @@ def test_the_mark_leaves_the_face_cards_the_engine_does(game):
     # card the engine takes for a face card, and nothing else. A Stone King isn't one.
     pool = [Card(rank=str(r), rank_id=r, suit="Clubs", enhancement="c_base") for r in range(2, 15)]
     pool += [Card(rank="13", rank_id=13, suit="Diamonds", enhancement="m_stone")]
-    down, *deck = [game.make(c.rank_id, c.suit, "front", c.enhancement) for c in pool]
-    down.facing = "back"
+    down, *deck = [game.make(c.rank_id, c.suit, "front" if i else "back", c.enhancement) for i, c in enumerate(pool)]
     game.rt.execute("G.GAME.blind = {name = 'The Mark'}")
     # Between an Ace of Spades and a Stone, the sort rules out nothing in the pool.
     game.deal([game.card("AS"), down, game.card("Stone")], deck)
@@ -651,11 +649,8 @@ def replay(game, rnd, drawn, truth):
         elif kind == "throw":
             thrown = [objects[s] for s in event[2]]
             for s, card in zip(event[2], thrown):
-                if facings[int(s[1:])]:
-                    if event[1] == "play":
-                        card.facing = "front"
-                    else:
-                        card.ability.wheel_flipped = True
+                if facings[int(s[1:])] and event[1] == "play":
+                    game.flip(card)
             game.set_area("hand", [objects[s] for s in event[3]])
             if event[1] == "play":
                 game.set_area("play", thrown)

@@ -122,7 +122,7 @@ def the_mark_with_dna(rng):
 
 
 def the_mark_after_a_rank_changed(rng):
-    """Fewer face cards unseen than marked cards, which only a rank changed while face down does (Strength): both
+    """Fewer face cards unseen than marked cards, which the base game should never cause: both
     models then deal the marked cards from the whole pool."""
     state = deal(rng, blind="The Mark", down=2, down_discarded=rng.randint(0, 1), marked=True,
                  discards_left=rng.randint(0, 1))

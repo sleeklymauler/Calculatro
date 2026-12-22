@@ -311,6 +311,35 @@ def test_cards_the_mark_drew_as_face_cards_are_marked(lua):
     assert not mod.marked(rt.eval("G.hand.cards[5]"))
 
 
+@pytest.mark.parametrize("seen_face_up", [True, False], ids=["seen", "between frames"])
+def test_a_marked_card_changed_by_a_tarot_loses_its_mark(lua, seen_face_up):
+    # Strength turns the card up, changes it and turns it back down: it may not be a face card now.
+    rt, mod = lua
+    rt.execute("""G.GAME.blind = {name = 'The Mark'}
+                  local c = G.hand.cards[5]
+                  c.base = {value = 'King', id = 13, suit = 'Spades'}""")
+    mod.track_hand()
+    assert GameState.from_json(snapshot_json(lua)).marked == 1
+    # As Card:flip does: wheel_flipped is cleared as it's turned up, and not set again.
+    rt.execute("""G.STATE = G.STATES.PLAY_TAROT
+                  local c = G.hand.cards[5]
+                  c.facing, c.ability.wheel_flipped = 'front', nil""")
+    if seen_face_up:
+        mod.track_hand()
+    rt.execute("""local c = G.hand.cards[5]
+                  c.base = {value = 'Ace', id = 14, suit = 'Spades'}
+                  c.facing = 'back'""")
+    mod.track_hand()
+    rt.execute("G.STATE = G.STATES.SELECTING_HAND")
+    mod.track_hand()
+    state = GameState.from_json(snapshot_json(lua))
+    assert state.hand[4].hidden and state.marked == 0
+    # So it is after loading a save too, when it's first seen face down.
+    mod.tracking = None
+    mod.track_hand()
+    assert GameState.from_json(snapshot_json(lua)).marked == 0
+
+
 def test_cards_discarded_face_up_have_been_seen(lua):
     # The game turns every card in the discard pile over, so facing doesn't tell
     # these from cards discarded face down. They mustn't count as still to come.
