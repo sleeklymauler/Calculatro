@@ -195,7 +195,7 @@ class _Worker:
         self.entry: _Entry | None = None  # its task, until it answers
         self.stopping: float | None = None  # when its task was cancelled, until it answers
         self.ended = False  # by the app
-        self.retiring = False  # to end after its task: the pool has shrunk
+        self.retiring = False  # to end once free (`ProcessRunner._dispatch`): the pool has shrunk
         self.states: deque[int] = deque(maxlen=STATES_KEPT)  # the numbers of those it holds
         self.rows: deque[object] = deque(maxlen=ROWS_KEPT)
         self.lane: str | None = None
@@ -257,7 +257,8 @@ class ProcessRunner(Runner):
 
     @override
     def resize(self, cores: int, memory_limit: int | None = None) -> None:
-        """Have `cores` worker processes, or none for 1: started now, and ended once free of their tasks."""
+        """Have `cores` worker processes, or none for 1: started now, and ended once free of their tasks. With
+        none wanted, the busy ones run the tasks already waiting first."""
         with self._lock:
             if memory_limit is not None:
                 self.memory_limit = memory_limit
@@ -270,6 +271,7 @@ class ProcessRunner(Runner):
                     self._end(worker)
             while not self._fallen and len(self._workers) < self._size:
                 self._start()
+            self._dispatch()
 
     def wait_ready(self, timeout: float = START_GRACE) -> bool:
         """Wait until every worker wanted is ready for tasks. Whether they are (not, once the app does without)."""
@@ -286,22 +288,27 @@ class ProcessRunner(Runner):
         if not isinstance(control, Control):
             return self.local.submit(task, control, priority)
         with self._lock:
-            if not self._size or self._fallen or not any(w.ready for w in self._workers):
-                entry = None
-            else:
-                entry = _Entry(self, next(self._numbers), task, control, priority)
+            entry = _Entry(self, next(self._numbers), task, control, priority) if self._takes_tasks() else None
         if entry is None:
             return self.local.submit(task, control, priority)
         control.attach(entry)  # stops it at once if the job is cancelled already
         with self._lock:
-            if not entry.future.done():
+            queued = self._takes_tasks()  # the lock was let go: the workers may have ended since
+            if queued and not entry.future.done():
                 heapq.heappush(self._waiting, entry)
                 self._dispatch()
                 if priority <= ESTIMATE and entry.worker is None and self._impatient is None:
                     self._impatient = threading.Timer(PATIENCE, self._make_room)
                     self._impatient.daemon = True
                     self._impatient.start()
+        if not queued:
+            control.detach(entry)
+            return self.local.submit(task, control, priority)
         return entry.future
+
+    def _takes_tasks(self) -> bool:
+        """Whether a new task goes to the workers."""
+        return bool(self._size) and not self._fallen and any(w.ready for w in self._workers)
 
     @property
     @override
@@ -423,9 +430,7 @@ class ProcessRunner(Runner):
             self._finish(entry, error=Cancelled(), seconds=seconds)  # for its job, it was over when cancelled
         if worker.ended:
             return
-        if worker.retiring:
-            self._end(worker)
-        elif getattr(entry.task, "search", None) is None:  # not while it keeps what a search's tasks share
+        if getattr(entry.task, "search", None) is None:  # not while it keeps what a search's tasks share
             self._trim(worker)
         self._dispatch()
 
@@ -436,7 +441,10 @@ class ProcessRunner(Runner):
 
     def _wait_again(self, entry: _Entry) -> None:
         entry.moved, entry.worker = False, None
-        heapq.heappush(self._waiting, entry)
+        if self._fallen or self._closed.is_set():
+            self._finish(entry, error=WorkerDied("The worker processes have ended."))
+        else:
+            heapq.heappush(self._waiting, entry)
 
     def _make_room(self) -> None:
         """The timer's: if a quick try or an estimate has waited PATIENCE and every worker is on a task of a
@@ -447,7 +455,7 @@ class ProcessRunner(Runner):
             waiting = [e for e in self._waiting if e.priority <= ESTIMATE and not e.future.done()]
             if not waiting or self._closed.is_set():
                 return
-            workers = [w for w in self._workers if not w.retiring]
+            workers = self._staffed()
             busy = [(w, w.entry) for w in workers if w.entry is not None]
             taken = len(busy) == len(workers) and all(getattr(entry.task, "search", None) is not None
                                                       and not entry.future.done() for _, entry in busy)
@@ -531,15 +539,30 @@ class ProcessRunner(Runner):
 
     # --- Tasks -----------------------------------------------------------------------------------------
 
+    def _staffed(self) -> list[_Worker]:
+        """The workers the waiting tasks go to: those that stay or, with none wanted any more, the ones ending."""
+        return [w for w in self._workers if not w.retiring or not self._size]
+
     def _dispatch(self) -> None:
+        """Give the free workers the waiting tasks, then end those that are retiring and still free."""
+        self._give_waiting()
+        for worker in list(self._workers):
+            if worker.retiring and worker.ready and worker.entry is None:
+                self._end(worker)
+
+    def _give_waiting(self) -> None:
         """Give the free workers the waiting tasks, the first (by priority, then age) first."""
         while self._waiting:
             entry = self._waiting[0]
             if entry.future.done():  # cancelled while it waited
                 heapq.heappop(self._waiting)
                 continue
-            free = [w for w in self._workers if w.ready and w.entry is None and not w.retiring]
+            free = [w for w in self._staffed() if w.ready and w.entry is None]
             if not free:
+                if not self._workers and not self._fallen and not self._closed.is_set():
+                    self._start()  # none is wanted, and the last one ending died: one more, for these
+                    for worker in self._workers:
+                        worker.retiring = not self._size
                 return
             heapq.heappop(self._waiting)
             key, lane = row_key(entry.task.row), entry.task.lane
