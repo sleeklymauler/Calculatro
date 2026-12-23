@@ -2,6 +2,8 @@
 beside this one: `mocked_game`, `panel_driver`, `hand_driver`, `poker`, `search_oracle`, `state_oracle`,
 `game_order`, `rounds`, `slow_cases`, `pool_tasks` and `fakes`."""
 
+import argparse
+
 import pytest
 
 from calculatro import process, release, search, tasks
@@ -26,6 +28,27 @@ FUZZ_ALWAYS = 3  # seeds of test_fuzz that run with every `pytest`, so its gener
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption("--fuzz-seeds", type=int, default=1000, help="how many seeds test_fuzz runs with -m fuzz")
     parser.addoption("--fuzz-base", type=int, default=0, help="test_fuzz's first seed")
+    parser.addoption("--shard", type=_shard, metavar="I/N",
+                     help="run only the I-th of N parts of the selected tests, as each of CI's test jobs does")
+
+
+def _shard(text: str) -> tuple[int, int]:
+    """`--shard`'s "I/N", I from 1 to N."""
+    index, _, count = text.partition("/")
+    if not (index.isdecimal() and count.isdecimal() and 1 <= int(index) <= int(count)):
+        raise argparse.ArgumentTypeError(f"expected I/N with I from 1 to N, not {text!r}")
+    return int(index), int(count)
+
+
+@pytest.hookimpl(trylast=True)  # after -m and -k have deselected theirs, so the parts are even
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Keep every N-th test for `--shard`: together the N parts are all the tests. Taking them in turn shares out
+    the slow ones, which are mostly cases of the same few tests, next to each other."""
+    if shard := config.getoption("shard"):
+        index, count = shard
+        kept = items[index - 1::count]
+        config.hook.pytest_deselected(items=[item for i, item in enumerate(items) if i % count != index - 1])
+        items[:] = kept
 
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
