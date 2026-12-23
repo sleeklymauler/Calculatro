@@ -365,11 +365,20 @@ local function prompt(binding, tile_colour)
              nodes = { tile } }
 end
 
+-- A button's text, by which the game presses the button when `binding` is pressed
+-- on a gamepad, wherever the focus is (Controller:add_to_registry, from the
+-- text's focus_args). The text itself never takes the focus.
+local function bound(text, binding)
+    local node = plain(text)
+    node.config.focus_args = { button = binding, type = 'none' }
+    return node
+end
+
 -- The title, and while a gamepad is used (`gamepad`) the icon of the button that
 -- goes to the panel and back. title_w is its width.
 local function title_w(gamepad) return TITLE_W + (gamepad and PROMPT_W or 0) end
 
--- The sticks' icons are dark grey with a white arrow: a light grey tile shows both.
+-- The stick's icon is dark grey with a white arrow: a light grey tile shows both.
 local function title(gamepad)
     return { n = G.UIT.C, config = { align = 'cl', minw = title_w(gamepad) }, nodes = {
         { n = G.UIT.C, config = { align = 'cl', minw = TITLE_W }, nodes = {
@@ -380,13 +389,10 @@ local function title(gamepad)
 end
 
 -- The editor's and the settings page's Done, at the right of a cell `w` wide.
--- B presses it too, as it does the game's Back (Controller:add_to_registry,
--- from the text's focus_args; the text itself never takes the focus), and its icon is
--- on its left while a gamepad is used.
+-- B presses it too, as it does the game's Back, and its icon is on its left while
+-- a gamepad is used.
 local function done_cell(w, gamepad)
-    local text = plain('Done')
-    text.config.focus_args = { button = 'b', type = 'none' }
-    local done = button({ text }, { 'done' }, { id = 'calculatro_done', w = DONE_W, colour = G.C.ORANGE, padded = true })
+    local done = button({ bound('Done', 'b') }, { 'done' }, { id = 'calculatro_done', w = DONE_W, colour = G.C.ORANGE, padded = true })
     return { n = G.UIT.C, config = { align = 'cr', minw = w }, nodes = gamepad and { prompt('b'), done } or { done } }
 end
 
@@ -422,5 +428,5 @@ return {
     card_name_cell = card_name_cell, cell = cell, blank = blank, row = row, padded = padded, button = button,
     cycle = cycle, cycle_w = cycle_w,
     remove_cell = remove_cell, search_cell = search_cell, edit_cell = edit_cell, settings_cell = settings_cell,
-    title = title, title_w = title_w, done_cell = done_cell, frame = frame, inset = inset, without_sprites = without_sprites,
+    title = title, title_w = title_w, done_cell = done_cell, bound = bound, prompt = prompt, frame = frame, inset = inset, without_sprites = without_sprites,
 }

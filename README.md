@@ -92,6 +92,7 @@ Any controller Balatro itself works with can use the panel:
 - Move around the panel with the D-pad or left stick and press its buttons with A (Cross), as in the rest of the
   game. Moving onto a name or a value with a popup shows it.
 - **B** (Circle) is Done in the editor and the settings.
+- **The bumpers** (LB and RB, or L1 and R1) switch between the editor's Hands and Cards tabs.
 
 ### Choosing what to track
 

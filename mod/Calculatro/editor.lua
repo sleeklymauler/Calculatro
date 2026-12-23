@@ -15,7 +15,7 @@ local label, plain, suit_icon, name_label = widgets.label, widgets.plain, widget
 local card_name_cell, cell, blank, row = widgets.card_name_cell, widgets.cell, widgets.blank, widgets.row
 local padded, button, remove_cell, edit_cell = widgets.padded, widgets.button, widgets.remove_cell, widgets.edit_cell
 local title, title_w, done_cell = widgets.title, widgets.title_w, widgets.done_cell
-local frame, inset = widgets.frame, widgets.inset
+local frame, inset, bound, prompt = widgets.frame, widgets.inset, widgets.bound, widgets.prompt
 local cycle, cycle_w = widgets.cycle, widgets.cycle_w
 
 ---------------------------------------------------------------------------
@@ -231,18 +231,24 @@ end
 -- it down to fit.
 function Calculatro.editor_definition(model)
     local C = G.C
-    local function tab(text, name)
+    -- The bumpers press the tabs too, as in the game's menus.
+    local function tab(text, name, bumper)
         local chosen = model.tab == name
-        return button({ plain(text) }, not chosen and { 'tab', name } or nil,
+        return button({ bound(text, bumper) }, not chosen and { 'tab', name } or nil,
                       { id = 'calculatro_tab_' .. name, w = TAB_W, colour = C.GREY, off_colour = C.RED, padded = true,
                         outline = chosen and 1 or nil })
+    end
+    local tabs = { tab('Hands', 'hands', 'leftshoulder'), blank(0.1), tab('Cards', 'cards', 'rightshoulder') }
+    if model.gamepad then
+        table.insert(tabs, 1, prompt('leftshoulder', C.JOKER_GREY))
+        tabs[#tabs + 1] = prompt('rightshoulder', C.JOKER_GREY)
     end
     return frame({
         row({
             title(model.gamepad),
             done_cell(EDITOR_W - title_w(model.gamepad), model.gamepad),
         }, TITLE_ROW),
-        row({ tab('Hands', 'hands'), blank(0.1), tab('Cards', 'cards') }, { align = 'cm', calculatro_anim = 'tabs' }),
+        row(tabs, { align = 'cm', calculatro_anim = 'tabs' }),
         inset(model.tab == 'hands' and hands_tab(model) or cards_tab(model), EDITOR_W),
     })
 end

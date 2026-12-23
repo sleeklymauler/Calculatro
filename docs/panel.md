@@ -403,13 +403,14 @@ works like one too. `controller.lua` does the rest.
   gear and Add out of reach from most rows. `focus_args.nav = 'wide'` lifts that, but also lets every direction go
   either way along the row. So each time the focus moves, `guide` makes the buttons in other rows than its own
   wide, and no others.
-- **Prompts.** The left stick's icon is after the title and B's is left of Done, in the controller's style (Xbox,
+- **Prompts.** The left stick's icon is after the title, B's is left of Done and the bumpers' are either side of the tabs, in the controller's style (Xbox,
   PlayStation or Nintendo) and only while one is used (`widgets.prompt`, from the game's `create_button_binding_pip`).
-  They're cells of the layout. The stick's is as dark as the panel, so it has a light grey tile behind it. The game's own `set_button_pip` draws its icons as separate boxes, which went under the `+`
+  They're cells of the layout. All but B's are as dark as the panel, so they have a light grey tile behind them. The game's own `set_button_pip` draws its icons as separate boxes, which went under the `+`
   and didn't follow the [animation](#animation). So starting or stopping using a controller rebuilds the panel
   (`model.gamepad`), but never during a press, which would be lost with its button (`show_prompts`).
-- **B is Done.** The text's `focus_args.button` has the game press Done on B, as its own Back buttons do, wherever the
-  focus is.
+- **B is Done, and the bumpers are the tabs.** A button's text with `focus_args.button` (`widgets.bound`) has the game press
+  the button on that binding, as it does its own Back buttons, wherever the focus is. The game acts on the newest
+  binding, so with a joker or consumable focused, the bumpers still sell and use it.
 
 `tests/test_controller.py` covers this with a mocked controller, which doesn't move the focus by itself: what each
 direction reaches needs the game.

@@ -306,10 +306,15 @@ def prompts(rt) -> list[str]:
 def test_prompts(pad):
     rt, _ = pad
     assert prompts(rt) == ["leftstick:muted"]
-    for page in ("calculatro_open", "calculatro_settings"):
-        assert click(pad, page)
-        assert prompts(rt) == ["leftstick:muted", "b:clear", "Done", "Done=b"]  # B's icon is left of Done
-        assert click(pad, "calculatro_done")
+    page = ["leftstick:muted", "b:clear", "Done", "Done=b"]  # B's icon is left of Done
+    assert click(pad, "calculatro_settings")
+    assert prompts(rt) == page
+    assert click(pad, "calculatro_done")
+    assert click(pad, "calculatro_open")
+    tabs = ["leftshoulder:muted", "Hands=leftshoulder", "Cards=rightshoulder", "rightshoulder:muted"]
+    assert prompts(rt) == page + tabs
+    assert click(pad, "calculatro_tab_cards")
+    assert prompts(rt) == page + tabs
 
 
 def test_prompts_only_while_a_gamepad_is_used(pad):
@@ -318,7 +323,7 @@ def test_prompts_only_while_a_gamepad_is_used(pad):
     mod.update(0.01)
     assert prompts(rt) == []
     assert click(pad, "calculatro_open")
-    assert prompts(rt) == ["Done", "Done=b"]
+    assert prompts(rt) == ["Done", "Done=b", "Hands=leftshoulder", "Cards=rightshoulder"]
 
 
 @pytest.mark.parametrize("pressing", [
