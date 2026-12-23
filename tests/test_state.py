@@ -340,6 +340,68 @@ def test_a_marked_card_changed_by_a_tarot_loses_its_mark(lua, seen_face_up):
     assert GameState.from_json(snapshot_json(lua)).marked == 0
 
 
+# Continue: every card is a new object with a copy of what the game saved of it (save_run's
+# recursive_table_cull and Card:save, Card:load), `ability` among it, and G.GAME a new table.
+CONTINUE_RUN = """
+local function copy(value)
+  if type(value) ~= 'table' then return value end
+  local out = {}
+  for k, v in pairs(value) do out[k] = copy(v) end
+  return out
+end
+G.GAME = copy(G.GAME)
+for _, name in ipairs({'hand', 'deck', 'discard', 'jokers'}) do
+  for i, c in ipairs(G[name].cards) do G[name].cards[i] = copy(c) end
+end
+"""
+
+
+def test_marks_hold_when_a_run_is_continued(lua):
+    # One card drawn as a face card and discarded face down, one in hand, and one drawn with
+    # Pareidolia held, which could be any card, though Pareidolia is sold by the time it's saved.
+    rt, mod = lua
+    rt.execute("""G.GAME.blind, G.GAME.round = {name = 'The Mark'}, 3
+                  function draw_face_down()
+                    local c = table.remove(G.deck.cards, 1)
+                    c.facing, c.ability.wheel_flipped = 'back', true
+                    table.insert(G.hand.cards, c)
+                  end""")
+    mod.track_hand()
+    rt.execute("table.insert(G.discard.cards, table.remove(G.hand.cards, 5)); draw_face_down()")
+    mod.track_hand()
+    rt.execute("G.jokers.cards[3] = {config = {center_key = 'j_pareidolia'}}; draw_face_down()")
+    mod.track_hand()
+    rt.execute("G.jokers.cards[3] = nil")
+    mod.track_hand()
+    before = snapshot_json(lua)
+    state = GameState.from_json(before)
+    assert [c.marked for c in state.hand[4:]] == [True, False] and [c.marked for c in state.discard] == [False, True]
+
+    rt.execute(CONTINUE_RUN)
+    mod.track_hand()
+    after = snapshot_json(lua)
+    assert (after["hand"], after["discard"]) == (before["hand"], before["discard"])
+    # Nor does a joker gained since change them.
+    rt.execute("G.jokers.cards[3] = {config = {center_key = 'j_pareidolia'}}")
+    rt.execute(CONTINUE_RUN)
+    mod.track_hand()
+    after = snapshot_json(lua)
+    assert (after["hand"], after["discard"]) == (before["hand"], before["discard"])
+
+
+def test_a_mark_ends_with_its_round(lua):
+    # Discarded face down, the card goes back to the deck with its mark, and is drawn face down
+    # in a later round by a blind that doesn't look at what it is.
+    rt, mod = lua
+    rt.execute("G.GAME.blind, G.GAME.round = {name = 'The Mark'}, 3")
+    mod.track_hand()
+    assert mod.marked(rt.eval("G.hand.cards[5]"))
+    rt.execute("G.GAME.blind, G.GAME.round = {name = 'The House'}, 6")
+    assert not mod.marked(rt.eval("G.hand.cards[5]"))
+    mod.track_hand()
+    assert snapshot_json(lua)["hand"][4] == {"hidden": True, "highlighted": False}
+
+
 def test_cards_discarded_face_up_have_been_seen(lua):
     # The game turns every card in the discard pile over, so facing doesn't tell
     # these from cards discarded face down. They mustn't count as still to come.

@@ -29,12 +29,6 @@ local ui_children = require('calculatro.uibox').ui_children
 Calculatro.observations = {}
 -- Goes up whenever the observations change.
 Calculatro.observed = 0
--- For each card in hand or discarded that's been face down since it was drawn: whether The Mark
--- drew it as a face card (`marked`), so that it's known to be one. Pareidolia makes it
--- draw every card face down, so what's known of a card depends on whether it was held
--- when that card was drawn, not now. Worked out from public things only, never from
--- the card. Keyed weakly, so cards gone for good don't stay.
-Calculatro.marks = setmetatable({}, { __mode = 'k' })
 
 local MODES = { desc = true, ['suit desc'] = true }
 local SUIT_ORDER = { Diamonds = 1, Clubs = 2, Hearts = 3, Spades = 4 }
@@ -331,6 +325,18 @@ local function mark_flips_faces()
     return true
 end
 
+-- The note on `card` of the rule it was drawn face down under this round, or nil:
+-- {round =, face = whether The Mark drew it as a face card}, so that it's known to be one.
+-- Pareidolia makes The Mark draw every card face down, so what's known of a card depends on
+-- whether it was held when that card was drawn, not now. Worked out from public things only,
+-- never from the card. It's on the card's `ability`, which the game saves with the run, as it
+-- does wheel_flipped, so it holds once the run is continued, for the discard pile too.
+-- One left from an earlier round says nothing: the card has been back in the deck.
+local function mark_of(card)
+    local mark = card.ability and card.ability.calculatro_mark
+    return mark and mark.round == G.GAME.round and mark or nil
+end
+
 -- Notes the rule each face-down card in hand was drawn under, the first frame it's seen
 -- face down (Blind:stay_flipped decides as it's drawn, in the event that puts it in the
 -- hand), and forgets a card once it's turned up. One discarded face down keeps its mark.
@@ -338,25 +344,27 @@ end
 -- it may not be a face card any more. The game clears wheel_flipped as a card is turned up
 -- and sets it only on a draw, so a face-down card without it has been turned up since. That's
 -- saved with the run, and says nothing the player didn't see.
--- A run continued from a save starts with the rule then. A card drawn in the very frame
+-- In a run saved without notes (by an older version), the hand is noted by the rule when it's
+-- continued. A card drawn in the very frame
 -- Pareidolia is sold or gained could be noted under the other rule.
 local function note_marks(cards)
-    local marks, faces = Calculatro.marks, nil
+    local faces = nil
     for _, card in ipairs(cards) do
         if card.facing == 'back' and card.ability and card.ability.wheel_flipped then
-            if marks[card] == nil then
+            if not mark_of(card) then
                 if faces == nil then faces = mark_flips_faces() end
-                marks[card] = faces
+                card.ability.calculatro_mark = { round = G.GAME.round, face = faces }
             end
-        elseif marks[card] ~= nil then
-            marks[card] = nil
+        elseif card.ability then
+            card.ability.calculatro_mark = nil
         end
     end
 end
 
--- Whether The Mark drew `card` face down as a face card (see Calculatro.marks).
+-- Whether The Mark drew `card` face down as a face card (see mark_of).
 function Calculatro.marked(card)
-    return Calculatro.marks[card] == true
+    local mark = mark_of(card)
+    return mark ~= nil and mark.face
 end
 
 -- Whether the game has events queued that hold up those after them, as a queued sort
@@ -376,7 +384,6 @@ local function start_tracking()
                 dragged = false, pending = false, unsorted = false, sort_elements = {}, clicks = {} }
     sort_pressed(t)
     forget()
-    Calculatro.marks = setmetatable({}, { __mode = 'k' })
     return t
 end
 
