@@ -91,7 +91,8 @@ Any controller Balatro itself works with can use the panel:
 - **Click the left stick** (L3) to jump from a card or joker to the panel, and again to go back to it.
 - Move around the panel with the D-pad or left stick and press its buttons with A (Cross), as in the rest of the
   game. Moving onto a name or a value with a popup shows it. Up from the top row goes on to your jokers.
-- **B** (Circle) is Done in the editor and the settings.
+- **B** (Circle) is Done in the editor and the settings while you're on the panel. In your hand it still deselects your
+  cards.
 - **The bumpers** (LB and RB, or L1 and R1) switch between the editor's Hands and Cards tabs while you're on the panel.
 
 ### Choosing what to track

@@ -268,8 +268,8 @@ def test_done_leaves_the_focus_on_the_hand(pad):
     assert focused(pad) == 2
 
 
-def bumper(pad, button: str) -> bool:
-    """Presses a bumper; whether the press is left for the game."""
+def left_to_game(pad, button: str) -> bool:
+    """Presses a button; whether the press is left for the game."""
     rt, mod = pad
     rt.eval("G.CONTROLLER.pressed_buttons")[button] = True
     mod.update(0.01)
@@ -286,7 +286,7 @@ def test_bumpers_switch_tabs_on_the_editor(pad):
     assert click(pad, "calculatro_open")
     for button, tab in (("rightshoulder", "cards"), ("rightshoulder", "cards"),
                         ("leftshoulder", "hands"), ("leftshoulder", "hands")):
-        assert not bumper(pad, button)
+        assert not left_to_game(pad, button)
         assert mod.editor.tab == tab
         assert str(focused(pad)).startswith("calculatro_")
 
@@ -296,10 +296,10 @@ def test_bumpers_are_the_games_off_the_editor(pad, target):
     rt, mod = pad
     focus(pad, "calculatro_open")
     assert click(pad, "calculatro_open")
-    assert not bumper(pad, "rightshoulder")
+    assert not left_to_game(pad, "rightshoulder")
     rt.execute(f"G.CONTROLLER.focused.target = {target}")
     mod.update(0.01)
-    assert bumper(pad, "leftshoulder") and mod.editor.tab == "cards"
+    assert left_to_game(pad, "leftshoulder") and mod.editor.tab == "cards"
 
 
 def icons_drawn(rt) -> list[str]:
@@ -310,21 +310,21 @@ def icons_drawn(rt) -> list[str]:
         return DRAWN""").values())
 
 
-def test_bumpers_icons_are_drawn_only_on_the_editor(pad):
+def test_page_icons_are_drawn_only_with_the_focus_on_the_page(pad):
     rt, mod = pad
-    everywhere = ["b", "leftstick"]
+    page = ["b", "leftshoulder", "leftstick", "rightshoulder"]
     focus(pad, "calculatro_open")
     assert click(pad, "calculatro_open")
-    assert icons_drawn(rt) == sorted([*everywhere, "leftshoulder", "rightshoulder"])
-    assert not bumper(pad, "rightshoulder")  # nor do they go away as it's rebuilt
-    assert icons_drawn(rt) == sorted([*everywhere, "leftshoulder", "rightshoulder"])
+    assert icons_drawn(rt) == page
+    assert not left_to_game(pad, "rightshoulder")  # nor do they go away as it's rebuilt
+    assert icons_drawn(rt) == page
     boxes = rt.eval("#BOXES")
     for target in ("G.jokers.cards[1]", "G.hand.cards[1]", "nil"):
         rt.execute(f"G.CONTROLLER.focused.target = {target}")
         mod.update(0.01)
-        assert icons_drawn(rt) == everywhere
+        assert icons_drawn(rt) == ["leftstick"]
     focus(pad, "calculatro_done")
-    assert icons_drawn(rt) == sorted([*everywhere, "leftshoulder", "rightshoulder"])
+    assert icons_drawn(rt) == page
     assert rt.eval("#BOXES") == boxes  # without rebuilding the panel
 
 
@@ -333,8 +333,32 @@ def test_bumpers_are_the_games_on_the_other_pages(pad, page):
     _, mod = pad
     focus(pad, "calculatro_open")
     assert page is None or click(pad, page)
-    assert bumper(pad, "leftshoulder") and bumper(pad, "rightshoulder")
+    assert left_to_game(pad, "leftshoulder") and left_to_game(pad, "rightshoulder")
     assert mod.editor is None
+
+
+@pytest.mark.parametrize("page", ["calculatro_open", "calculatro_settings"])
+def test_b_is_done_with_the_focus_on_the_page(pad, page):
+    rt, mod = pad
+    focus(pad, page)
+    assert click(pad, page)
+    assert not left_to_game(pad, "b")
+    assert mod.editor is None and not mod.settings_open
+    assert focused(pad) == page  # the button that opened it
+    assert left_to_game(pad, "b")  # nothing to close on the odds
+
+
+@pytest.mark.parametrize("page", ["calculatro_open", "calculatro_settings"])
+@pytest.mark.parametrize("target", ["G.hand.cards[1]", "G.jokers.cards[1]", "nil"])
+def test_b_is_the_games_off_the_panel(pad, page, target):
+    """In the hand, it unselects the cards, with one press."""
+    rt, mod = pad
+    focus(pad, page)
+    assert click(pad, page)
+    rt.execute(f"G.CONTROLLER.focused.target = {target}")
+    mod.update(0.01)
+    assert left_to_game(pad, "b")
+    assert mod.editor or mod.settings_open
 
 
 # --- What the game's controller reads --------------------------------------
@@ -460,7 +484,7 @@ def prompts(rt) -> list[str]:
 def test_prompts(pad):
     rt, _ = pad
     assert prompts(rt) == ["leftstick:muted"]
-    page = ["leftstick:muted", "b:clear", "Done", "Done=b"]  # B's icon is left of Done
+    page = ["leftstick:muted", "b:clear", "Done"]  # B's icon is left of Done
     assert click(pad, "calculatro_settings")
     assert prompts(rt) == page
     assert click(pad, "calculatro_done")
@@ -477,7 +501,7 @@ def test_prompts_only_while_a_gamepad_is_used(pad):
     mod.update(0.01)
     assert prompts(rt) == []
     assert click(pad, "calculatro_open")
-    assert prompts(rt) == ["Done", "Done=b"]
+    assert prompts(rt) == ["Done"]
 
 
 @pytest.mark.parametrize("pressing", [

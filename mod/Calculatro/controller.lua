@@ -109,25 +109,26 @@ function Calculatro.panel_focus(panel)
     return { id = e.config.id, page = panel.calculatro_page, x = x, y = y, timer = e.focus_timer }
 end
 
--- Whether the focus is on the target editor, where the bumpers switch its tabs.
-function Calculatro.on_editor()
-    local focus = Calculatro.editor and Calculatro.panel_focus(Calculatro.panel)
-    return focus ~= nil and focus.page == 'editor'
+-- The page the focus is on, 'editor' or 'settings', where some of the gamepad's buttons are the
+-- panel's (page_button_pressed); nil on the odds or off the panel.
+function Calculatro.focused_page()
+    local focus = Calculatro.panel_focus(Calculatro.panel)
+    return focus and focus.page ~= 'odds' and focus.page or nil
 end
 
--- Has the bumpers' icons under `e` drawn only while the bumpers are the editor's. Decided
+-- Has the icons of those buttons under `e` drawn only while they're the panel's. Decided
 -- as they're drawn, when the controller has settled the frame's focus: so they don't
--- blink as the editor is rebuilt, and nothing is laid out again (they keep their room).
-function Calculatro.hide_tab_prompts(e)
-    for _, binding in pairs(Calculatro.tab_buttons) do
-        if e.config.calculatro_prompt == binding then
-            local draw_children = e.draw_children
-            function e:draw_children(...)
-                if Calculatro.on_editor() then return draw_children(self, ...) end
-            end
+-- blink as the page is rebuilt, and nothing is laid out again (they keep their room).
+-- The jump button's stays, since it works from anywhere.
+function Calculatro.hide_page_prompts(e)
+    local binding = e.config.calculatro_prompt
+    if binding and binding ~= Calculatro.jump_button then
+        local draw_children = e.draw_children
+        function e:draw_children(...)
+            if Calculatro.focused_page() then return draw_children(self, ...) end
         end
     end
-    for _, child in ipairs(ui_children(e)) do Calculatro.hide_tab_prompts(child) end
+    for _, child in ipairs(ui_children(e)) do Calculatro.hide_page_prompts(child) end
 end
 
 -- Puts the focus the last panel had (panel_focus) on the one that replaced it:

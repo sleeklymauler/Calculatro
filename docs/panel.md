@@ -413,13 +413,12 @@ works like one too. `controller.lua` does the rest.
   They're cells of the layout. All but B's are as dark as the panel, so they have a light grey tile behind them. The game's own `set_button_pip` draws its icons as separate boxes, which went under the `+`
   and didn't follow the [animation](#animation). So starting or stopping using a controller rebuilds the panel
   (`model.gamepad`), but never during a press, which would be lost with its button (`show_prompts`).
-- **B is Done.** The text's `focus_args.button` (`bound` in `widgets.lua`) has the game press Done on B, as its own Back
-  buttons do, wherever the focus is.
-- **The bumpers are the tabs, only with the focus on the editor** (`switch_tab`). Elsewhere they're the game's, which sells and uses a
-  joker or consumable with them. They aren't bound as B is, since the game acts on the newest binding, and each switch of tabs
-  would make the editor's newer than a selected joker's. That joker keeps its binding while the focus is on the
-  editor, so `switch_tab` also takes the press out of `pressed_buttons`, or it would sell the joker too.
-  Their icons are drawn only then too, with their room kept (`hide_tab_prompts`).
+- **B is Done, and the bumpers are the editor's tabs, only with the focus on that page** (`page_button_pressed`). Elsewhere they're
+  the game's: B unselects the hand's cards, and the bumpers sell and use a joker or consumable. They aren't bound in the
+  game's registry (`focus_args.button`), as its own Back buttons are, since that works wherever the focus is and the newest
+  binding wins. A selected joker keeps its bindings while the focus is on the panel, so a press used by the panel is also taken
+  out of `pressed_buttons`, or it would sell the joker too. Their icons are drawn only then too, with their room
+  kept (`hide_page_prompts`).
 
 `tests/test_controller.py` covers this with a mocked controller, which doesn't move the focus by itself: what each
 direction reaches needs the game.

@@ -80,7 +80,7 @@ local function build_panel(definition)
         bounce_text(panel.UIRoot)  -- last: it draws in place of the others when bouncing
         steady_buttons(panel.UIRoot)
         hover_popups(panel.UIRoot)
-        Calculatro.hide_tab_prompts(panel.UIRoot)
+        Calculatro.hide_page_prompts(panel.UIRoot)
     end
     return panel
 end
@@ -269,14 +269,20 @@ function Calculatro.key_pressed(key)
     if key == Calculatro.toggle_key then toggle() end
 end
 
--- The bumpers switch the editor's tabs while the focus is on it. The game uses them
--- to sell and use a joker or consumable that's focused or selected, and a selected one
--- keeps them with the focus elsewhere. So they're left to the game with the
--- focus off the editor, and on it the press is taken from the controller's list, or it
--- would sell the card too. (Bound in the game's registry, the tabs would have them wherever
--- the focus is: the newest binding wins, and each switch makes the tabs' newer.)
-local function switch_tab(pressed)
-    if not Calculatro.on_editor() then return end
+-- B is Done on the editor and the settings, and the bumpers switch the editor's tabs, only
+-- while the focus is on them. Elsewhere they're the game's: B unselects the hand's
+-- cards, and the bumpers sell and use a joker or consumable that's focused or
+-- selected. A selected one keeps them with the focus on the panel too, so a press used here
+-- is taken from the controller's list, or it would sell the card as well. (Bound in the game's
+-- registry, as its own Back buttons are, they'd be the panel's wherever the focus is.)
+local function page_button_pressed(pressed)
+    local page = Calculatro.focused_page()
+    if not page then return end
+    if pressed[Calculatro.done_button] then
+        pressed[Calculatro.done_button] = nil
+        return Calculatro.act({ 'done' })
+    end
+    if page ~= 'editor' then return end
     for name, binding in pairs(Calculatro.tab_buttons) do
         if pressed[binding] then
             pressed[binding] = nil
@@ -301,7 +307,7 @@ function Calculatro.check_gamepad()
     elseif pressed[Calculatro.jump_button] and Calculatro.in_blind() then
         Calculatro.jump_focus()
     else
-        switch_tab(pressed)
+        page_button_pressed(pressed)
     end
 end
 

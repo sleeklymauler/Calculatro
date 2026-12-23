@@ -365,15 +365,6 @@ local function prompt(binding, tile_colour)
              nodes = { tile } }
 end
 
--- A button's text, by which the game presses the button when `binding` is pressed
--- on a gamepad, wherever the focus is (Controller:add_to_registry, from the
--- text's focus_args). The text itself never takes the focus.
-local function bound(text, binding)
-    local node = plain(text)
-    node.config.focus_args = { button = binding, type = 'none' }
-    return node
-end
-
 -- The title, and while a gamepad is used (`gamepad`) the icon of the button that
 -- goes to the panel and back. title_w is its width.
 local function title_w(gamepad) return TITLE_W + (gamepad and PROMPT_W or 0) end
@@ -389,11 +380,11 @@ local function title(gamepad)
 end
 
 -- The editor's and the settings page's Done, at the right of a cell `w` wide.
--- B presses it too, as it does the game's Back, and its icon is on its left while
--- a gamepad is used.
+-- While a gamepad is used, the icon of the button that presses it too (check_gamepad) is
+-- on its left.
 local function done_cell(w, gamepad)
-    local done = button({ bound('Done', 'b') }, { 'done' }, { id = 'calculatro_done', w = DONE_W, colour = G.C.ORANGE, padded = true })
-    return { n = G.UIT.C, config = { align = 'cr', minw = w }, nodes = gamepad and { prompt('b'), done } or { done } }
+    local done = button({ plain('Done') }, { 'done' }, { id = 'calculatro_done', w = DONE_W, colour = G.C.ORANGE, padded = true })
+    return { n = G.UIT.C, config = { align = 'cr', minw = w }, nodes = gamepad and { prompt(Calculatro.done_button), done } or { done } }
 end
 
 -- The frame around the panel's rows, styled like the HUD sidebar: MAIN

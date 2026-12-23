@@ -12,6 +12,7 @@ local Calculatro = {
     toggle_button = 'rightstick',  -- the same on a gamepad: clicking the right stick
     jump_button = 'leftstick',  -- a gamepad's focus from the hand to the panel, and back
     tab_buttons = { hands = 'leftshoulder', cards = 'rightshoulder' },  -- the editor's tabs, with the focus on it
+    done_button = 'b',  -- Done in the editor and the settings, with the focus on them
     elapsed = 0,
     odds_elapsed = 0,
     clock = 0,
