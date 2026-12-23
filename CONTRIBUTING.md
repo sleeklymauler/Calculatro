@@ -38,7 +38,7 @@ tools that look for those names, so edit `AGENTS.md` rather than them.
 
 You need Windows, Balatro with the [Lovely injector](https://github.com/ethangreen-dev/lovely-injector/releases)
 (see the [README](README.md#installation-users)) and [uv](https://docs.astral.sh/uv/getting-started/installation/),
-which installs Python 3.14 if you don't have it. The scripts run in Windows PowerShell 5.1 (built into Windows) or
+which installs Python 3.15 if you don't have it. The scripts run in Windows PowerShell 5.1 (built into Windows) or
 PowerShell 7.
 
 1. Clone the repository and install the app with its dev tools (`pytest`, `pytest-xdist`, `lupa`, `ruff`, `ty`) into `.venv`, at the
@@ -174,7 +174,7 @@ When ty can't see why a value has its type:
   a branch to your fork and open the pull request from there. If you've already cloned this repository,
   `gh repo fork --remote` creates the fork and points `origin` at it.
 - Keep each one to one change, with tests for it, and `pytest`, `ruff check .` and `ty check` passing.
-  [CI](.github/workflows/ci.yml) runs them on every pull request, the tests on Python 3.14.
+  [CI](.github/workflows/ci.yml) runs them on every pull request, the tests on Python 3.15.
   It also checks that the tests load on Linux (`collect-linux`), without running them: many test Windows
   behaviour and fail there ([AGENTS.md](AGENTS.md)).
 - Update AGENTS.md, the README or `docs/` when you change what they describe.

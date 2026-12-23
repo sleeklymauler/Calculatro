@@ -2,8 +2,8 @@
 
 Reads `$PythonVersion` and `$PythonSha256` from build_release.ps1, and checks them against
 python.org's release API: the bundled version's 64-bit embeddable package must still have the
-pinned SHA-256, and the newest published release of the same minor version (3.14.x) is reported
-with its own SHA-256, ready to paste into the build script. A new minor version (3.15) isn't
+pinned SHA-256, and the newest published release of the same minor version (3.15.x) is reported
+with its own SHA-256, ready to paste into the build script. A new minor version (3.16) isn't
 reported: moving to one is a decision, not an update.
 
 Exits 0 whether or not there's a newer release, and 1 if the pinned hash doesn't match
