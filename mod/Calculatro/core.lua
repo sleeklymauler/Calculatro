@@ -64,7 +64,7 @@ local Calculatro = {
     page_game = nil, page_round = nil,  -- the blind (G.GAME and its round) the editor and settings stay open in
     -- A gamepad's focus (controller.lua): the panel's button that opened the editor or the
     -- settings, and where it last was on the panel ({page, id}) and in the hand (a card).
-    page_opener = nil, last_focus = nil, last_card = nil,
+    page_opener = nil, last_focus = nil, last_card = nil, wide_card = nil,
     prompts = false,  -- whether the panel shows a gamepad's button icons
     -- Best-discard searches (see "Best discard"): the latest asked for, sent
     -- with every snapshot; the one waiting for the app's reply; and the

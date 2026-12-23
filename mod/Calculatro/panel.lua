@@ -274,9 +274,9 @@ end
 -- once and no hook of the controller is needed. Ignored while the game
 -- ignores buttons too (Controller:button_press_update).
 function Calculatro.check_gamepad()
+    Calculatro.track_focus()  -- without a gamepad too, to undo what it set up for one
     local controller = Calculatro.gamepad()
     if not controller then return end
-    Calculatro.track_focus()
     local pressed, locks = controller.pressed_buttons or {}, controller.locks or {}
     if controller.locked or locks.frame or G.screenwipe then return end
     if pressed[Calculatro.toggle_button] then

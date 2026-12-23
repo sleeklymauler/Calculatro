@@ -171,13 +171,55 @@ local function guide(panel, from)
     panel.calculatro_guided = from
 end
 
+-- Whether nothing on the panel that takes the focus is in a row above `from`.
+local function in_top_row(panel, from)
+    local _, from_y = centre(from, panel)
+    return not first(panel.UIRoot, function(e)
+        if not can_focus(e) then return false end
+        local _, y = centre(e, panel)
+        return from_y - y > math.max(0.1, e.T.h / 2, from.T.h / 2)
+    end)
+end
+
+-- The joker or consumable nearest to `from`, of those the controller can focus
+-- and that are clear above it: beside it, a wide one could be reached by left and right too.
+local function nearest_card_above(controller, from)
+    local x, y = from.T.x + from.T.w / 2, from.T.y + from.T.h / 2
+    local best, least
+    for _, area in ipairs({ G.jokers or {}, G.consumeables or {} }) do
+        for _, card in ipairs(area.cards or {}) do
+            if controller:is_node_focusable(card) then
+                local dx, dy = card.T.x + card.T.w / 2 - x, y - card.T.y - card.T.h / 2
+                local distance = math.abs(dx) + math.abs(dy)
+                if dy > card.T.h / 2 and (not least or distance < least) then best, least = card, distance end
+            end
+        end
+    end
+    return best
+end
+
+-- Up from the panel's top row goes on to the jokers and consumables, which are
+-- often too far to the side for the 45 degrees: the nearest is made wide, only while
+-- the focus is on that row. So up from the hand still goes where the game sends it.
+local WIDE_CARD = { nav = 'wide' }
+local function guide_to_cards(controller, panel, from)
+    local card = from and in_top_row(panel, from) and nearest_card_above(controller, from) or nil
+    local last = Calculatro.wide_card
+    if last and last ~= card and last.config and last.config.focus_args == WIDE_CARD then
+        last.config.focus_args = nil
+    end
+    if card and not card.config.focus_args then card.config.focus_args = WIDE_CARD end
+    Calculatro.wide_card = card
+end
+
 -- Follows the focus: remembers where it is, for jump_focus, and prepares the
--- panel's buttons for where it can go from there. Run every frame.
+-- panel's buttons and the jokers for where it can go from there. Run every frame.
 function Calculatro.track_focus()
     local controller, panel = Calculatro.gamepad(), live(Calculatro.panel)
     local e = controller and focused(controller) or nil
     local on_panel = e and panel and e.UIBox == panel and e or nil
     if panel and panel.calculatro_guided ~= on_panel then guide(panel, on_panel) end
+    guide_to_cards(controller, panel, on_panel)
     if on_panel then
         Calculatro.last_focus = { page = panel.calculatro_page, id = e.config.id }
     elseif e and G.hand and e.area == G.hand then

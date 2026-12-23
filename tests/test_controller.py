@@ -49,6 +49,7 @@ G.SETTINGS.reduced_motion = true  -- nothing here is drawn
 UIElement = {click = function() end, hover = function() end}
 G.CONTROLLER = {
   HID = {controller = true, dpad = true}, locks = {}, pressed_buttons = {}, focused = {}, dragging = {},
+  is_node_focusable = function(self, node) return not node.created_on_pause end,
   snap_to = function(self, args) SNAPS = (SNAPS or 0) + 1; self.focused.target = args.node end,
 }
 function ELEMENT(id)
@@ -262,6 +263,65 @@ def test_up_and_down_reach_any_row(pad):
     rt.execute("G.CONTROLLER.focused.target = G.hand.cards[1]")
     mod.update(0.01)
     assert nav(rt, "calculatro_search_Pair") is None  # from outside the panel, the game's own rules
+
+
+PLACE_CARDS = """
+for i, c in ipairs(G.hand.cards) do c.T = {x = 2 * i, y = 7, w = 2, h = 2.75} end
+for i, c in ipairs(G.jokers.cards) do c.T, c.config = {x = 2 * i, y = -1, w = 2, h = 2.75}, c.config or {} end
+G.consumeables.cards = {{T = {x = 30, y = -1, w = 2, h = 2.75}, config = {}}}
+"""
+
+
+def wide_cards(rt) -> list[str]:
+    """The jokers and consumables that up goes to from any distance to the side."""
+    return list(rt.execute("""
+        local out = {}
+        for name, area in pairs({joker = G.jokers, consumable = G.consumeables}) do
+          for i, c in ipairs(area.cards) do
+            if c.config.focus_args then out[#out + 1] = name .. ' ' .. i .. ' ' .. c.config.focus_args.nav end
+          end
+        end
+        return out""").values())
+
+
+@pytest.mark.parametrize("button", ["calculatro_open", "calculatro_settings"])
+def test_up_from_the_top_row_reaches_the_nearest_joker(pad, button):
+    rt, mod = pad
+    rt.execute(PLACE_CARDS)
+    focus(pad, button)
+    mod.update(0.01)
+    assert wide_cards(rt) == ["joker 2 wide"]
+    rt.execute("G.jokers.cards[2].created_on_pause = true")  # which the game never focuses
+    mod.update(0.01)
+    assert wide_cards(rt) == ["joker 1 wide"]
+    rt.execute("G.consumeables.cards[1].T.x = 11")
+    mod.update(0.01)
+    assert wide_cards(rt) == ["consumable 1 wide"]
+    rt.execute("G.jokers.cards, G.consumeables.cards = {}, {}")
+    mod.update(0.01)
+    assert wide_cards(rt) == []
+
+
+@pytest.mark.parametrize("leave", [
+    "G.CONTROLLER.focused.target = ELEMENT('calculatro_search_Pair')",  # a lower row
+    "G.CONTROLLER.focused.target = G.hand.cards[1]",
+    "G.CONTROLLER.focused.target = G.jokers.cards[2]",
+    "G.CONTROLLER.HID.controller = false",
+    "G.CONTROLLER.pressed_buttons = {rightstick = true}",  # hides the panel
+    "G.STATE = -1",  # no longer in a blind
+])
+def test_jokers_are_only_wide_from_the_top_row(pad, leave):
+    """Anywhere else the game's own rules hold, from the hand above all."""
+    rt, mod = pad
+    rt.execute(PLACE_CARDS)
+    focus(pad, "calculatro_open")
+    mod.update(0.01)
+    assert wide_cards(rt)
+    rt.execute(leave)
+    mod.update(0.01)
+    rt.execute("G.CONTROLLER.pressed_buttons = {}")  # the game's empties them each frame
+    mod.update(0.01)  # a panel that went away in the last frame is noticed in this one
+    assert wide_cards(rt) == []
 
 
 def test_inert_buttons_are_not_made_focusable(pad):

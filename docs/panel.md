@@ -403,6 +403,11 @@ works like one too. `controller.lua` does the rest.
   gear and Add out of reach from most rows. `focus_args.nav = 'wide'` lifts that, but also lets every direction go
   either way along the row. So each time the focus moves, `guide` makes the buttons in other rows than its own
   wide, and no others.
+- **Up to the jokers.** From the panel's top row, up goes to the nearest joker or consumable, however far to the side:
+  `guide_to_cards` makes that card wide while the focus is on that row. Up from the hand keeps the game's 45
+  degrees on purpose, so only the cards roughly under the panel go to it: sending every card there would put the panel
+  between the hand and the jokers, and L3 reaches it from anywhere. The game never focuses a card created while
+  it was paused, such as a joker spawned from a cheat mod's menu.
 - **Prompts.** The left stick's icon is after the title, B's is left of Done and the bumpers' are either side of the tabs, in the controller's style (Xbox,
   PlayStation or Nintendo) and only while one is used (`widgets.prompt`, from the game's `create_button_binding_pip`).
   They're cells of the layout. All but B's are as dark as the panel, so they have a light grey tile behind them. The game's own `set_button_pip` draws its icons as separate boxes, which went under the `+`
