@@ -885,13 +885,15 @@ def test_estimates_from_deals_drawing_hands_hold_the_exact_odds(monkeypatch, see
     assert drawn
 
 
+# A case for each target and query: together they're the slowest test, and this way they run in parallel.
+@pytest.mark.parametrize("wanted", [*TARGETS, *QUERIES], ids=[*(t.name for t in TARGETS), *(q.text for q in QUERIES)])
 @pytest.mark.parametrize("seed, blind, kw", [(seed, None, {}) for seed in range(4)] + [
     (6, "The Mark", {}),
     (7, "The Hook", {"discards_left": 0, "hands_left": 2}),
     (8, "Cerulean Bell", {}),
     (9, None, {"discards_left": 0, "hands_left": 2, "dna_copies": 2}),
 ])
-def test_estimates_from_shared_deals_hold_the_exact_odds(seed, blind, kw):
+def test_estimates_from_shared_deals_hold_the_exact_odds(seed, blind, kw, wanted):
     """Many discards estimated from the same deals (engine.SharedDeals): each one's range holds its exact odds,
     under the bosses too. Those it doesn't cover are those the evidence says nothing about, and DNA's copies."""
     rng = random.Random(200 + seed)
@@ -905,19 +907,21 @@ def test_estimates_from_shared_deals_hold_the_exact_odds(seed, blind, kw):
     state = case.state()
     n = len(case.hand)
     discards = [list(d) for k in range(3) for d in itertools.combinations(range(n), k)]
-    for target in TARGETS:
-        shared = engine.shared_discards(state, target, discards)
-        assert all(not evidence._says_nothing_here(state, discards[j]) for j in shared.covers)
-        found = shared.run(range(len(discards)), None, 60)
-        assert found.keys() == shared.covers and found
-        for j, estimate in found.items():
-            exact = evaluate_discard(state, target, discards[j]).probability
-            assert estimate.samples >= 64
-            assert estimate.low <= exact <= estimate.high, (target.name, discards[j])
-    for query in QUERIES:
+    if wanted in QUERIES:
+        query = wanted
         shared = engine.shared_cards(state, query, discards)
         for j, estimate in shared.run(range(len(discards)), None, 60).items():
             assert estimate.low <= evaluate_cards(state, query, discards[j]).probability <= estimate.high, query.text
+        return
+    target = wanted
+    shared = engine.shared_discards(state, target, discards)
+    assert all(not evidence._says_nothing_here(state, discards[j]) for j in shared.covers)
+    found = shared.run(range(len(discards)), None, 60)
+    assert found.keys() == shared.covers and found
+    for j, estimate in found.items():
+        exact = evaluate_discard(state, target, discards[j]).probability
+        assert estimate.samples >= 64
+        assert estimate.low <= exact <= estimate.high, (target.name, discards[j])
 
 
 def test_shared_deals_share_their_odds():

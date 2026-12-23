@@ -175,6 +175,7 @@ When ty can't see why a value has its type:
   `gh repo fork --remote` creates the fork and points `origin` at it.
 - Keep each one to one change, with tests for it, and `pytest`, `ruff check .` and `ty check` passing.
   [CI](.github/workflows/ci.yml) runs them on every pull request, the tests on Python 3.15.
+  The tests run in four parts at once; `uv run pytest --shard 2/4` runs the second.
   It also checks that the tests load on Linux (`collect-linux`), without running them: many test Windows
   behaviour and fail there ([AGENTS.md](AGENTS.md)).
 - Update AGENTS.md, the README or `docs/` when you change what they describe.

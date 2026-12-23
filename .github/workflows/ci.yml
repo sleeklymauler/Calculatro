@@ -49,9 +49,14 @@ jobs:
         # After ruff fails too, so one run shows both (but not without the tools).
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
 
-  test:
+  # The tests in four parts, each on its own runner (`--shard`, in tests/conftest.py).
+  test-part:
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false  # so one run shows every failure
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
@@ -59,7 +64,23 @@ jobs:
           python-version: "3.15"
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run --no-sync pytest
+      # worksteal: a worker that runs out of tests takes some from one held up by slow ones.
+      - run: uv run --no-sync pytest --shard ${{ matrix.part }}/${{ strategy.job-total }} --dist worksteal --durations=10
+
+  # The check the ruleset requires, whatever the number of parts. It runs even if a part failed:
+  # a skipped check would count as passed.
+  test:
+    needs: test-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          RESULT: ${{ needs.test-part.result }}
+        run: |
+          echo "The parts: $RESULT"
+          [ "$RESULT" = success ]
 
   collect-linux:
     runs-on: ubuntu-latest
