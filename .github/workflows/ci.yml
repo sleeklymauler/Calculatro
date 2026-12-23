@@ -22,8 +22,11 @@ on:
       - ".github/CODEOWNERS"
       - ".github/dependabot.yml"
 
-concurrency:  # a newer push to the same branch or PR cancels the older run
-  group: ${{ github.workflow }}-${{ github.ref }}
+# A newer push to a pull request cancels the older run. Each push to main has a group of
+# its own, so every commit's run finishes: in a shared group, a newer run would cancel a
+# waiting one even without cancel-in-progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -32,6 +35,7 @@ permissions:
 jobs:
   lint:
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
@@ -47,6 +51,7 @@ jobs:
 
   test:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
@@ -58,6 +63,7 @@ jobs:
 
   collect-linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
