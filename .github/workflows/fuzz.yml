@@ -82,7 +82,7 @@ jobs:
         if: failure() && steps.seeds.outcome == 'success'
         run: |
           failed=$(grep -o 'FAILED tests/test_fuzz.py::test_odds_and_search\[[0-9]*\]' pytest.log \
-            | grep -o '[0-9]*\]$' | tr -d ']' | sort -nu | tr '\n' ' ')
+            | grep -o '[0-9]*\]$' | tr -d ']' | sort -nu | tr '\n' ' ') || true  # none is fine
           echo "failed=$failed" >> "$GITHUB_OUTPUT"
 
   slow:
