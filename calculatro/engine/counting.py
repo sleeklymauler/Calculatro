@@ -55,7 +55,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cache, lru_cache
-from itertools import combinations, product, repeat
+from itertools import combinations, pairwise, product, repeat
 from math import comb, lcm, prod
 from operator import gt
 from threading import Lock
@@ -381,7 +381,7 @@ def _split_by_suit(patterns: tuple[Pattern, ...]) -> tuple[tuple[Pattern, ...], 
 def _interchangeable(patterns: tuple[Pattern, ...]) -> bool:
     """Whether swapping any two suits maps `patterns` onto themselves."""
     known = set(patterns)
-    for a, b in combinations(SUITS, 2):
+    for a, b in pairwise(SUITS):  # any other swap is made up of these
         swap = {a: b, b: a}
         relabelled: dict[Requirement, Requirement] = {}
         for pattern in patterns:
