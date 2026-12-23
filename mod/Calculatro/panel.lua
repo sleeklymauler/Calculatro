@@ -80,6 +80,7 @@ local function build_panel(definition)
         bounce_text(panel.UIRoot)  -- last: it draws in place of the others when bouncing
         steady_buttons(panel.UIRoot)
         hover_popups(panel.UIRoot)
+        Calculatro.hide_tab_prompts(panel.UIRoot)
     end
     return panel
 end
@@ -275,8 +276,7 @@ end
 -- would sell the card too. (Bound in the game's registry, the tabs would have them wherever
 -- the focus is: the newest binding wins, and each switch makes the tabs' newer.)
 local function switch_tab(pressed)
-    local focus = Calculatro.editor and Calculatro.panel_focus(Calculatro.panel)
-    if not focus or focus.page ~= 'editor' then return end
+    if not Calculatro.on_editor() then return end
     for name, binding in pairs(Calculatro.tab_buttons) do
         if pressed[binding] then
             pressed[binding] = nil

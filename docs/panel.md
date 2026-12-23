@@ -419,6 +419,7 @@ works like one too. `controller.lua` does the rest.
   joker or consumable with them. They aren't bound as B is, since the game acts on the newest binding, and each switch of tabs
   would make the editor's newer than a selected joker's. That joker keeps its binding while the focus is on the
   editor, so `switch_tab` also takes the press out of `pressed_buttons`, or it would sell the joker too.
+  Their icons are drawn only then too, with their room kept (`hide_tab_prompts`).
 
 `tests/test_controller.py` covers this with a mocked controller, which doesn't move the focus by itself: what each
 direction reaches needs the game.

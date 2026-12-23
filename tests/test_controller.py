@@ -19,7 +19,8 @@ function UIBox(args)
   box.T.x, box.T.y = 10, 3
   local function build(node, x, y)
     local e = {UIT = node.n, config = node.config or {}, children = {}, UIBox = box,
-               states = {collide = {can = false}, visible = true}}
+               states = {collide = {can = false}, visible = true},
+               draw_children = function(self) DRAWN[#DRAWN + 1] = self.config.calculatro_prompt end}
     local w, h = 0, 0
     for _, child in ipairs(node.nodes or {}) do
       local built
@@ -40,6 +41,7 @@ function UIBox(args)
 end
 G.deck.T.x = 16
 PROMPT_SPRITES = 0
+DRAWN = {}  -- the icons whose contents have been drawn
 function create_button_binding_pip(args)  -- the game's
   PROMPT_SPRITES = PROMPT_SPRITES + 1
   local sprite = Sprite(0, 0, args.scale, args.scale, 'gamepad_ui', {x = 16, y = 0})
@@ -298,6 +300,32 @@ def test_bumpers_are_the_games_off_the_editor(pad, target):
     rt.execute(f"G.CONTROLLER.focused.target = {target}")
     mod.update(0.01)
     assert bumper(pad, "leftshoulder") and mod.editor.tab == "cards"
+
+
+def icons_drawn(rt) -> list[str]:
+    return sorted(rt.execute("""
+        DRAWN = {}
+        local function walk(e) e:draw_children(); for _, c in ipairs(e.children) do walk(c) end end
+        walk(BOXES[#BOXES].UIRoot)
+        return DRAWN""").values())
+
+
+def test_bumpers_icons_are_drawn_only_on_the_editor(pad):
+    rt, mod = pad
+    everywhere = ["b", "leftstick"]
+    focus(pad, "calculatro_open")
+    assert click(pad, "calculatro_open")
+    assert icons_drawn(rt) == sorted([*everywhere, "leftshoulder", "rightshoulder"])
+    assert not bumper(pad, "rightshoulder")  # nor do they go away as it's rebuilt
+    assert icons_drawn(rt) == sorted([*everywhere, "leftshoulder", "rightshoulder"])
+    boxes = rt.eval("#BOXES")
+    for target in ("G.jokers.cards[1]", "G.hand.cards[1]", "nil"):
+        rt.execute(f"G.CONTROLLER.focused.target = {target}")
+        mod.update(0.01)
+        assert icons_drawn(rt) == everywhere
+    focus(pad, "calculatro_done")
+    assert icons_drawn(rt) == sorted([*everywhere, "leftshoulder", "rightshoulder"])
+    assert rt.eval("#BOXES") == boxes  # without rebuilding the panel
 
 
 @pytest.mark.parametrize("page", [None, "calculatro_settings"])
