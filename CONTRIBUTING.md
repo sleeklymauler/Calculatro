@@ -185,7 +185,7 @@ For maintainers: set the version with `uv run python scripts/bump_version.py 1.2
 that have it (`pyproject.toml`, `calculatro/__init__.py`, and the mod's `lovely.toml` and `Calculatro.json`) and in
 `uv.lock`, then commit and merge that. To check the release build first, run the
 [Release workflow](.github/workflows/release.yml) by hand (Actions > Release > Run workflow): it lints, type checks, tests and
-builds the zip, keeping it as the run's artifact, and releases nothing. Then tag the merged commit:
+builds the zip, keeping it as the run's artifact, and releases nothing (but the zip gets a public build record, as below). Then tag the merged commit:
 
 ```pwsh
 git tag -a v1.2.3 -m "Calculatro 1.2.3"
@@ -194,7 +194,8 @@ git push origin v1.2.3
 
 The [Release workflow](.github/workflows/release.yml) runs the same checks, builds `Calculatro-1.2.3-windows.zip` with
 `scripts/build_release.ps1` (the mod with an embeddable Python and the app inside, so players don't need Python)
-and attaches it to a draft release, with the zip's SHA-256 at the top of its notes, to check and publish on GitHub. To build the zip locally:
+and attaches it to a draft release, with the zip's SHA-256 at the top of its notes, to check and publish on GitHub. It also signs a public record that the
+workflow built that zip; the notes have the command that checks it, so keep it in them. To build the zip locally:
 `powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1`, which writes it to `dist\`.
 
 By contributing, you agree that your contributions are licensed under the [GPL-3.0](LICENSE), like the rest of

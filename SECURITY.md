@@ -23,7 +23,7 @@ its only network access. Security problems include:
 - a way to make the mod start a program other than Calculatro's own app;
 - a crafted file (a state file, the settings, a bug report's `state.json` run through `calculatro odds`) that makes
   the app or the mod run code, or read or write files outside its own folders;
-- anything in the release zip that isn't built from this repo;
+- anything in the release zip that isn't built from this repo (see [below](#checking-a-download));
 - a reply to the update check that makes the app or the mod do more than show a version number.
 
 Not security problems:
@@ -33,3 +33,14 @@ Not security problems:
 - bugs in Balatro, Lovely or other mods;
 - the panel showing something a player couldn't see in the game, such as the order of the deck. That breaks one of
   Calculatro's rules, but it's a fairness bug: please report it as an ordinary [issue](https://github.com/sleeklymauler/Calculatro/issues).
+
+## Checking a download
+
+Releases after 1.0.2 have a signed record that this repo's release workflow built the zip, and from which commit. To
+check a zip against it, with the [GitHub CLI](https://cli.github.com) and the version you downloaded:
+
+```pwsh
+gh attestation verify Calculatro-1.2.3-windows.zip --repo sleeklymauler/Calculatro --source-ref refs/tags/v1.2.3
+```
+
+It shows where the zip came from, not that the code in the repo is safe.

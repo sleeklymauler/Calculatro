@@ -374,17 +374,20 @@ hand to check before a release.
 `.github/workflows/fuzz.yml` runs `tests/test_fuzz.py` every Wednesday on 10000 seeds from a random
 `--fuzz-base` (a million or more, printed at the top of the run), so the fuzz tests cover new states without
 slowing pull requests. If a seed fails, it opens a "Fuzz tests failed" issue with the command to run each failing
-seed again, or comments on the one already open. Run it by hand to choose the base or the number of seeds.
+seed again, or comments on the one already open; so does a run that takes too long. Run it by hand to choose the base or the number of seeds.
 A second job there checks the exact results of the slowest performance scenarios (`pytest -m slow`), which CI leaves
-out, and opens a "Slow scenarios failed" issue if one is wrong.
+out, and opens a "Slow scenarios failed" issue if one is wrong or they take too long. The time limits are on the
+test steps, below the jobs' own, since a step that times out fails and can be reported.
 
 The versions in `pyproject.toml`, `lovely.toml`, `Calculatro.json` and `calculatro/__init__.py` must
 match (and `-Tag`, if given). Each is read by a different program (packaging, Lovely, Steamodded's mod list,
 the app), so there's no one file for them; `uv run python scripts/bump_version.py <version>` sets all four
 and runs `uv lock` (`tests/test_bump_version.py`). Pushing a `v*` tag runs `.github/workflows/release.yml`: lint, type check, tests, build, and a draft
 GitHub release with the zip, its notes starting with the zip's SHA-256. The release is made in a job of its own, the
-only one with write access. Running the workflow by hand (`workflow_dispatch`) is a dry run: the same checks and
-build without the tag check, the zip kept as the run's artifact and nothing released. CI doesn't run the build
+only one that can write to the repository. Before it, the `attest` job signs a public record of the zip's build provenance
+(its hash, the workflow and the commit), which `gh attestation verify` checks a download against
+([SECURITY.md](../SECURITY.md#checking-a-download)). Running the workflow by hand (`workflow_dispatch`) is a dry run: the same checks and
+build without the tag check, the zip kept as the run's artifact and nothing released, though it gets a record too, naming the branch. CI doesn't run the build
 script otherwise, so run it by hand, or the dry run, before pushing the tag. The workflows pin their actions by
 commit SHA, with the version in a comment, and Dependabot updates both.
 
