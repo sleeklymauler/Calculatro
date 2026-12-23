@@ -2,7 +2,7 @@
 name = "calculatro"
 version = "1.0.2"
 description = "Interactive probability calculator for Balatro"
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 dependencies = []
 
 [dependency-groups]
@@ -12,7 +12,7 @@ dependencies = []
 dev = [
     "pytest>=9.2,<10",
     "pytest-xdist>=3.8,<4",
-    "lupa>=2.8,<3",
+    "lupa>=2.9,<3",
     "ruff>=0.17.6,<0.18",
     "ty>=1.4,<1.5",
 ]
@@ -44,7 +44,7 @@ markers = [
 
 [tool.ruff]
 line-length = 120
-target-version = "py314"
+target-version = "py315"
 src = [".", "tests", "tests/perf"]
 
 [tool.ruff.lint]
