@@ -1,6 +1,6 @@
 [project]
 name = "calculatro"
-version = "1.0.1"
+version = "1.0.2"
 description = "Interactive probability calculator for Balatro"
 requires-python = ">=3.14"
 dependencies = []
