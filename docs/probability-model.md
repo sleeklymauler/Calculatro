@@ -15,7 +15,9 @@ overlap (a card then counts towards each).
   as Hearts and Clubs as Spades, and flush-type patterns use only those two suits (`flush_suits`).
 - Containment follows Balatro's rules (Straight Flush contains Straight; Four of a Kind does *not*
   contain Two Pair).
-- Stone/hidden cards have no key; a debuffed Wild loses wildness.
+- Stone/hidden cards have no key; a debuffed Wild loses wildness. Another mod's card that hides its rank or
+  suit has no key either, so it counts towards no hand (not even a Pair, if only its suit is hidden), and nor
+  does one of a suit the game doesn't have. Card queries go by what the card does show.
 - `combine()` builds an "any of these targets" Target, pruning implied patterns.
 
 ## The search
@@ -100,8 +102,8 @@ these:
 
 ## Face-down cards in the hand's sorts
 
-The snapshot has every sort of the hand seen this round
-(`GameState.observations`, [architecture.md](architecture.md#shapes)), a mode perhaps several times: a
+The snapshot has every sort of the hand seen this round, since the last consumable used (it may have changed a
+face-down card) or the run was loaded (`GameState.observations`, [architecture.md](architecture.md#shapes)), a mode perhaps several times: a
 draw re-sorts the hand, but an earlier sort is still true of the cards in it, so a card kept face down
 while its neighbours were discarded is still between them. The mod drops only sorts that say nothing
 more than the rest (`observe.lua`'s `prune`: one whose cards are in another of its mode in the same
@@ -163,7 +165,7 @@ the cards around it, and says what's left to draw. When the mod trusts the hand'
   be face cards; or Cerulean Bell forces one of them. A discard that splits them throws away the higher or the lower cards: it's
   split as a window (above), or its deals summed. So is keeping the rest after some were discarded, and
   DNA copying one is branched on.
-- **Evidence set aside.** If no deal fits the sorts (a card changed while face down, say), the odds are
+- **Evidence set aside.** If no deal fits the sorts (another mod changed a card while it was face down, say), the odds are
   today's, and it's logged once on stderr (`engine.usable`). The search then treats the face-down
   cards as interchangeable again (`with_usable_evidence`).
 - **DNA.** With 2 or more copies of a face-down card played alone, they're the same unknown card, not
@@ -173,6 +175,8 @@ the cards around it, and says what's left to draw. When the mod trusts the hand'
   Death) turns it up and back down, which ends its mark: from then on it can be any unseen card, a face
   card or not. Selling or gaining Pareidolia doesn't: a
   card is marked or not by the rule when it was drawn ([blinds.md](blinds.md#face-down-cards-blindstay_flipped)).
+- **Other mods' cards.** While an unseen card's place in a sort isn't known (another mod's rank or suit, or
+  either hidden), the mod sends no sorts, and the odds do without them.
 - **Speed.** Measured as the sorts were added ([performance/face-down.md](performance/face-down.md#what-made-it-fast)). One or two
   face-down cards in sorts take milliseconds for a single target, or 0.3-2.2 s for Four Fingers + Shortcut
   with Straight Flush or "any", and the best-discard search 0.06-0.8 s, or 1.4-20 s for Four Fingers +
@@ -271,7 +275,7 @@ the last hand with no discards left (`search.can_redraw` false): nothing is draw
 discard and draw only, using `evaluate_discard`.
 
 - It enumerates counts per group of hand cards the target can't tell apart (`_groups`: by which
-  requirements a card's key counts towards, face-down cards together; by class under Cerulean Bell
+  requirements a card's key counts towards, face-down cards together, but for The Mark's marked ones; by class under Cerulean Bell
   when its random forced card can change whether the target is played, `bell_matters`, and then
   discards aren't relabelled either). A face-down card in the hand's sorts is a group of
   its own (`_hidden_group`), since where it is says what it can be, and then discards aren't

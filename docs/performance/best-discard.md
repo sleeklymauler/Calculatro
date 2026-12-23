@@ -27,7 +27,9 @@ Keeping the hand wins every tie, so once its odds are 1 it's the answer, and
 no discard's odds are worked out. Its own take under a millisecond without
 face-down cards, so they come before anything else, even the choices' relabel
 keys. (With face-down cards they can take seconds, so the other choices are
-lined up behind it first, for `search.Pace` to count.) More generally, a
+lined up behind it first, for `search.Pace` to count. Spread over several
+processes, the keys are worked out with the layout, and other choices run
+beside keeping the hand, and are dropped if it turns out certain.) More generally, a
 choice whose upper bound is no higher than keeping's odds is left out. On
 2026-12-21 it took "Any target" with Four Fingers and Shortcut on 10 cards, which
 hold a Straight, from 1.7 s to 3 ms, and the 11-card hand holding a Full House
@@ -60,7 +62,9 @@ by one breaks the other. The Mark draws face cards apart, so there face and
 other ranks are only swapped among themselves, and ranks are never dropped.
 Cerulean Bell's forced card makes the exact class matter when it can change
 whether the target is played (`hands.bell_matters`: some pattern needs all 5
-cards), so then it gets no relabelling (it already groups by class). For
+cards), so then it gets no relabelling (it already groups by class). Nor
+does a hand whose sorts tell about its face-down cards, where which of them is
+thrown away matters. For
 smaller hands (Pair to Four of a Kind) the engine ignores the force, and the
 search relabels as without it.
 
@@ -97,8 +101,9 @@ choice below 1 on the random 8- and 11-card hands measured was ruled out this wa
 over 200 tries. It never changes a result: if no miss turns up, the search
 works out the exact odds as it would have. The random draws only decide how
 quickly a miss is found, and are seeded so that a search takes the same path
-each time. It also covers single hands, where it takes Straight from 120 ms to
-36 ms on 10 cards.
+each time. It also covers single hands: it took Straight from 120 ms to 36 ms on
+10 cards. That hand holds a Straight, so keeping it now settles the search
+first (above); a miss only helps when a discard is certain and keeping isn't.
 
 A miss only proves the odds are below 1 if the draw could really happen, so
 `can_miss` draws final hands as estimates do (`engine.sampling._final_hands`, which
@@ -189,7 +194,8 @@ bounded or grouped rather than calculated: The Hook's "Any target" went from
 52 s to under 0.5 s. They were smallest for Four Fingers + Shortcut with
 Straight Flush (about 3.5x; see below) and for targets that were already
 quick, such as Flush with Smeared Joker. A draw that misses (`can_miss`)
-took the 11-card hand holding a Full House from 3.5 s to about 0.5 s.
+took the 11-card hand holding a Full House from 3.5 s to about 0.5 s, and
+keeping the hand first has since taken it to 5 ms.
 
 ### What's still slow
 

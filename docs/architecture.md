@@ -46,7 +46,7 @@ have no cycles, and each loads on its own), and returns only what other modules 
 | `snapshot` | what's exported |
 | `search` | best discard's mod side |
 | `worker` | the thread that uses the state, odds and settings files |
-| `files` | the state and odds files, the Windows FFI |
+| `files` | the state and odds files, saving the settings, the Windows FFI |
 | `log` | `guard`, `report` |
 | `app` | starting the app |
 | `widgets` | the definition nodes and sizes the views share |
@@ -54,7 +54,7 @@ have no cycles, and each loads on its own), and returns only what other modules 
 | `anim` | the panel's animation |
 | `memory` | the "Memory limit" setting's choices, from the computer's memory (through the FFI) |
 | `cores` | the "Cores used" setting's choices, from the computer's cores |
-| `odds`, `editor`, `settings` | the panel's three views: model, definition (`settings` also keeps the settings file) |
+| `odds`, `editor`, `settings` | the panel's three views: model, definition (`settings` also reads the settings file) |
 | `panel` | placing and refreshing it |
 | `observe` | what the hand's order has shown about its face-down cards |
 | `hint` | the box over a hovered face-down card |
@@ -248,7 +248,7 @@ odds file. With 1, there are no workers and the app is as described above (`pool
   cross to a worker pickled, so they hold only what pickles. A card query goes by its text
   (`CardQuery.__reduce__`). A state is sent to a worker once, under a number.
 - **How many.** `process.cores_used` turns the setting into a number: Auto is `process.auto_cores`, and
-  a number is held to one fewer than the cores in the app's affinity mask (`process.usable_cores`).
+  a number is held to one fewer than the cores in the app's affinity mask (`process.usable_cores`), and to 8.
   Each state resizes the pool (`ProcessRunner.resize`). Workers are started at the first state, which
   the mod writes at the main menu, and take about 0.3 s between them. When the pool shrinks, a busy
   worker ends after its task. With the setting at 1, a new task runs in the app, and the workers still busy
@@ -489,10 +489,11 @@ couldn't see.
   move, and each sort is one the player saw, at a time that's public. `test_which_cards_are_face_down_changes_nothing_sent` (`tests/test_observations.py`) swaps which
   unseen cards are face down and compares every snapshot, frame by frame.
 - Face-down cards in hand and in the discard pile are exported as `{hidden: true}`, with `marked: true`
-  if The Mark drew it face down as a face card (Pareidolia not held then; [blinds.md](blinds.md#face-down-cards-blindstay_flipped)):
-  that goes by when it was drawn, which the player saw, never by what it is. The game turns every
+  if The Mark drew it face down as a face card (Pareidolia not held then) and it hasn't been turned up since, as a
+  Tarot that changes it does ([blinds.md](blinds.md#face-down-cards-blindstay_flipped)):
+  that goes by when it was drawn and turned up, which the player saw, never by what it is. The game turns every
   card in the discard pile over, so `facing` says nothing there: a card discarded face down is one with
-  `ability.wheel_flipped`, as in View Deck, and the rest have been seen and are exported as they are.
+  `ability.wheel_flipped`, as in View Deck, and the rest count as seen and are exported as they are.
   The deck's size is
   `len(unseen)` less their number (`GameState.deck_size`, `hidden`, `discarded_hidden`), and the marked
   ones, discarded or not, count as face cards (`GameState.marked`).

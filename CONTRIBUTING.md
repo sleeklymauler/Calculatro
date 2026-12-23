@@ -140,12 +140,11 @@ The other optional rules stay off. With all of them on (ty 1.4, December 2026), 
 
 | Rule | Found | Why it's off |
 |---|---|---|
-| `missing-type-argument` | 161 | Mostly bare `tuple` and `dict` as memo and cache keys, whose full types would be long and catch little: the keys are built in one place and only compared. Write the type arguments where they help (`Future[T]`, whose `result()` they type). |
-| `unsound-return`, `unsound-assignment` | 26 | Values typed `Unknown` or `Any` (from parsed JSON, or past ty's inference) returned or assigned as a precise type. Fixing them is casts, not checks. |
+| `missing-type-argument` | 168 | Mostly bare `tuple` and `dict` as memo and cache keys, whose full types would be long and catch little: the keys are built in one place and only compared. Write the type arguments where they help (`Future[T]`, whose `result()` they type). |
+| `unsound-return`, `unsound-assignment` | 25 | Values typed `Unknown` or `Any` (from parsed JSON, or past ty's inference) returned or assigned as a precise type. Fixing them is casts, not checks. |
 | `truthiness-test-of-none-union` | 11 | Treating `0` or `""` like `None` is deliberate: a "Memory limit" of 0 is none set. |
 | `redundant-condition-strict` | 3 | False positives: ty doesn't see a method change an attribute (`pool.py`'s `_fallen`). |
 | `possibly-unresolved-reference` | 4 | False positives: `counting.py` sets those variables under the same flags as it uses them. |
-| `disjoint-cast` | 1 | `dict` is invariant, so ty calls a cast from the `dict[object, object]` of a search's task results to `dict[int, Fraction]` disjoint; it's the cast those results need (`spread.py`). |
 
 `uv run ty check --error all` shows them all, to see whether that's still so after a ty upgrade.
 
@@ -182,8 +181,9 @@ When ty can't see why a value has its type:
 
 ## Releases
 
-For maintainers: set the same version in `pyproject.toml`, `mod/Calculatro/lovely.toml`,
-`mod/Calculatro/Calculatro.json` and `calculatro/__init__.py`, and merge it. To check the release build first, run the
+For maintainers: set the version with `uv run python scripts/bump_version.py 1.2.3`, which changes it in all four files
+that have it (`pyproject.toml`, `calculatro/__init__.py`, and the mod's `lovely.toml` and `Calculatro.json`) and in
+`uv.lock`, then commit and merge that. To check the release build first, run the
 [Release workflow](.github/workflows/release.yml) by hand (Actions > Release > Run workflow): it lints, type checks, tests and
 builds the zip, keeping it as the run's artifact, and releases nothing. Then tag the merged commit:
 

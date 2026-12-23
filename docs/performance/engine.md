@@ -275,7 +275,7 @@ returns.
 
 ## Splitting by suit
 
-When a target has patterns of two or more suits, `_union_by_suit` uses
+When a target has patterns of more than two suits, `_union_by_suit` uses
 inclusion–exclusion instead of one search over everything.
 
 - Let A_s = "a non-suit pattern (`rest`, e.g. Full House) or one of suit

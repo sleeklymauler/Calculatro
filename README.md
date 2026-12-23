@@ -72,8 +72,8 @@ files in `%AppData%\Balatro` alone: they're Balatro's settings and saves.
   is) and that the mod is at `Mods\Calculatro\lovely.toml`, not in a folder inside that.
 - **The panel says "Waiting for app":** the app isn't answering. If it stopped, the mod starts it again within a
   few seconds.
-- **The panel says "App didn't start":** the mod couldn't start the app, started it several times without an
-  answer, or can't write its files to `%AppData%\Balatro\calculatro_data`. Errors go to `calculatro.log` in that
+- **The panel says "App didn't start":** the mod couldn't start the app, started it several times without
+  getting the odds, or can't write its files to `%AppData%\Balatro\calculatro_data`. Errors go to `calculatro.log` in that
   folder; please include it if you [open an
   issue](https://github.com/sleeklymauler/Calculatro/issues), along with your Balatro and Lovely versions and any
   other mods you have installed.
