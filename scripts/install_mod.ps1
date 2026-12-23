@@ -2,9 +2,12 @@
 # The mod starts the Python app with the game (the venv's pythonw.exe, named in
 # the mod's launch.txt) unless -NoAutoStart is given.
 #
+# Balatro is looked for in all of Steam's libraries, only to check that Lovely is
+# installed. -GameDir gives its folder instead.
+#
 # Runs on Windows PowerShell 5.1 and PowerShell 7.
 param(
-    [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Balatro",
+    [string]$GameDir,
     [switch]$NoAutoStart
 )
 $ErrorActionPreference = "Stop"
@@ -13,9 +16,33 @@ $src = Join-Path $PSScriptRoot "..\mod\Calculatro"
 $modsDir = Join-Path $env:APPDATA "Balatro\Mods"
 $dest = Join-Path $modsDir "Calculatro"
 
+# The folder of Balatro.exe in Steam's libraries, or nothing if it isn't in any.
+function Find-Balatro {
+    $steam = (Get-ItemProperty "HKCU:\Software\Valve\Steam" -ErrorAction SilentlyContinue).SteamPath
+    if (-not $steam) { $steam = "C:\Program Files (x86)\Steam" }
+    $libraries = @($steam)
+    $vdf = [System.IO.Path]::Combine($steam, "steamapps\libraryfolders.vdf")
+    if (Test-Path -LiteralPath $vdf) {
+        # Lines like: "path"  "D:\\SteamLibrary", with backslashes doubled.
+        $libraries += Get-Content -LiteralPath $vdf -Encoding UTF8 |
+            Where-Object { $_ -match '^\s*"path"\s+"(.+)"\s*$' } |
+            ForEach-Object { $Matches[1].Replace("\\", "\") }
+    }
+    foreach ($library in $libraries) {
+        # Not Join-Path, which fails on a drive that isn't connected.
+        $dir = [System.IO.Path]::Combine($library, "steamapps\common\Balatro")
+        if (Test-Path -LiteralPath ([System.IO.Path]::Combine($dir, "Balatro.exe"))) { return $dir }
+    }
+}
+
+if (-not $GameDir) { $GameDir = Find-Balatro }
+
 # Newer Lovely releases ship winmm.dll; older ones shipped version.dll.
-$lovely = @("winmm.dll", "version.dll") | Where-Object { Test-Path (Join-Path $GameDir $_) }
-if (-not $lovely) {
+$lovely = @("winmm.dll", "version.dll") |
+    Where-Object { $GameDir -and (Test-Path -LiteralPath (Join-Path $GameDir $_)) }
+if (-not $GameDir) {
+    Write-Warning "Balatro not found in Steam's libraries, so Lovely wasn't checked for. Pass its folder with -GameDir."
+} elseif (-not $lovely) {
     Write-Warning "Lovely injector not found in $GameDir (expected winmm.dll or version.dll)."
     Write-Warning "Download it from https://github.com/ethangreen-dev/lovely-injector/releases and place the DLL next to Balatro.exe."
 }
