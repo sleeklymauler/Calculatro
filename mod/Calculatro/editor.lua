@@ -15,7 +15,7 @@ local label, plain, suit_icon, name_label = widgets.label, widgets.plain, widget
 local card_name_cell, cell, blank, row = widgets.card_name_cell, widgets.cell, widgets.blank, widgets.row
 local padded, button, remove_cell, edit_cell = widgets.padded, widgets.button, widgets.remove_cell, widgets.edit_cell
 local title, title_w, done_cell = widgets.title, widgets.title_w, widgets.done_cell
-local frame, inset, bound, prompt = widgets.frame, widgets.inset, widgets.bound, widgets.prompt
+local frame, inset, prompt = widgets.frame, widgets.inset, widgets.prompt
 local cycle, cycle_w = widgets.cycle, widgets.cycle_w
 
 ---------------------------------------------------------------------------
@@ -231,17 +231,16 @@ end
 -- it down to fit.
 function Calculatro.editor_definition(model)
     local C = G.C
-    -- The bumpers press the tabs too, as in the game's menus.
-    local function tab(text, name, bumper)
+    local function tab(text, name)
         local chosen = model.tab == name
-        return button({ bound(text, bumper) }, not chosen and { 'tab', name } or nil,
+        return button({ plain(text) }, not chosen and { 'tab', name } or nil,
                       { id = 'calculatro_tab_' .. name, w = TAB_W, colour = C.GREY, off_colour = C.RED, padded = true,
                         outline = chosen and 1 or nil })
     end
-    local tabs = { tab('Hands', 'hands', 'leftshoulder'), blank(0.1), tab('Cards', 'cards', 'rightshoulder') }
+    local tabs = { tab('Hands', 'hands'), blank(0.1), tab('Cards', 'cards') }
     if model.gamepad then
-        table.insert(tabs, 1, prompt('leftshoulder', C.JOKER_GREY))
-        tabs[#tabs + 1] = prompt('rightshoulder', C.JOKER_GREY)
+        table.insert(tabs, 1, prompt(Calculatro.tab_buttons.hands, C.JOKER_GREY))
+        tabs[#tabs + 1] = prompt(Calculatro.tab_buttons.cards, C.JOKER_GREY)
     end
     return frame({
         row({

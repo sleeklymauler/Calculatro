@@ -243,6 +243,49 @@ def test_done_leaves_the_focus_on_the_hand(pad):
     assert focused(pad) == 2
 
 
+def bumper(pad, button: str) -> bool:
+    """Presses a bumper; whether the press is left for the game."""
+    rt, mod = pad
+    rt.eval("G.CONTROLLER.pressed_buttons")[button] = True
+    mod.update(0.01)
+    left = bool(rt.eval("G.CONTROLLER.pressed_buttons")[button])
+    rt.execute("G.CONTROLLER.pressed_buttons = {}")
+    mod.update(0.01)
+    return left
+
+
+def test_bumpers_switch_tabs_on_the_editor(pad):
+    """The game doesn't get the press, even one that changes nothing: it would sell a joker that's selected."""
+    _, mod = pad
+    focus(pad, "calculatro_open")
+    assert click(pad, "calculatro_open")
+    for button, tab in (("rightshoulder", "cards"), ("rightshoulder", "cards"),
+                        ("leftshoulder", "hands"), ("leftshoulder", "hands")):
+        assert not bumper(pad, button)
+        assert mod.editor.tab == tab
+        assert str(focused(pad)).startswith("calculatro_")
+
+
+@pytest.mark.parametrize("target", ["G.jokers.cards[1]", "G.hand.cards[1]", "nil"])
+def test_bumpers_are_the_games_off_the_editor(pad, target):
+    rt, mod = pad
+    focus(pad, "calculatro_open")
+    assert click(pad, "calculatro_open")
+    assert not bumper(pad, "rightshoulder")
+    rt.execute(f"G.CONTROLLER.focused.target = {target}")
+    mod.update(0.01)
+    assert bumper(pad, "leftshoulder") and mod.editor.tab == "cards"
+
+
+@pytest.mark.parametrize("page", [None, "calculatro_settings"])
+def test_bumpers_are_the_games_on_the_other_pages(pad, page):
+    _, mod = pad
+    focus(pad, "calculatro_open")
+    assert page is None or click(pad, page)
+    assert bumper(pad, "leftshoulder") and bumper(pad, "rightshoulder")
+    assert mod.editor is None
+
+
 # --- What the game's controller reads --------------------------------------
 
 def nav(rt, id: str) -> str | None:
@@ -371,7 +414,7 @@ def test_prompts(pad):
     assert prompts(rt) == page
     assert click(pad, "calculatro_done")
     assert click(pad, "calculatro_open")
-    tabs = ["leftshoulder:muted", "Hands=leftshoulder", "Cards=rightshoulder", "rightshoulder:muted"]
+    tabs = ["leftshoulder:muted", "rightshoulder:muted"]  # not bound: see test_bumpers_*
     assert prompts(rt) == page + tabs
     assert click(pad, "calculatro_tab_cards")
     assert prompts(rt) == page + tabs
@@ -383,7 +426,7 @@ def test_prompts_only_while_a_gamepad_is_used(pad):
     mod.update(0.01)
     assert prompts(rt) == []
     assert click(pad, "calculatro_open")
-    assert prompts(rt) == ["Done", "Done=b", "Hands=leftshoulder", "Cards=rightshoulder"]
+    assert prompts(rt) == ["Done", "Done=b"]
 
 
 @pytest.mark.parametrize("pressing", [

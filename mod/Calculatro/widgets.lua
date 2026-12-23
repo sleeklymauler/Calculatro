@@ -428,5 +428,5 @@ return {
     card_name_cell = card_name_cell, cell = cell, blank = blank, row = row, padded = padded, button = button,
     cycle = cycle, cycle_w = cycle_w,
     remove_cell = remove_cell, search_cell = search_cell, edit_cell = edit_cell, settings_cell = settings_cell,
-    title = title, title_w = title_w, done_cell = done_cell, bound = bound, prompt = prompt, frame = frame, inset = inset, without_sprites = without_sprites,
+    title = title, title_w = title_w, done_cell = done_cell, prompt = prompt, frame = frame, inset = inset, without_sprites = without_sprites,
 }

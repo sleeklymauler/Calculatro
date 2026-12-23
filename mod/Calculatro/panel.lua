@@ -268,6 +268,23 @@ function Calculatro.key_pressed(key)
     if key == Calculatro.toggle_key then toggle() end
 end
 
+-- The bumpers switch the editor's tabs while the focus is on it. The game uses them
+-- to sell and use a joker or consumable that's focused or selected, and a selected one
+-- keeps them with the focus elsewhere. So they're left to the game with the
+-- focus off the editor, and on it the press is taken from the controller's list, or it
+-- would sell the card too. (Bound in the game's registry, the tabs would have them wherever
+-- the focus is: the newest binding wins, and each switch makes the tabs' newer.)
+local function switch_tab(pressed)
+    local focus = Calculatro.editor and Calculatro.panel_focus(Calculatro.panel)
+    if not focus or focus.page ~= 'editor' then return end
+    for name, binding in pairs(Calculatro.tab_buttons) do
+        if pressed[binding] then
+            pressed[binding] = nil
+            if Calculatro.editor.tab ~= name then Calculatro.act({ 'tab', name }) end
+        end
+    end
+end
+
 -- A gamepad's own hotkeys, on the two buttons the game leaves unused. Run every frame:
 -- the presses since the last one are in pressed_buttons, which the game's
 -- controller goes through and empties later in the frame, so each is seen
@@ -283,6 +300,8 @@ function Calculatro.check_gamepad()
         toggle()
     elseif pressed[Calculatro.jump_button] and Calculatro.in_blind() then
         Calculatro.jump_focus()
+    else
+        switch_tab(pressed)
     end
 end
 
