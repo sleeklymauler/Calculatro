@@ -1,7 +1,8 @@
 # Once a week, runs tests/test_fuzz.py on seeds nobody has tried: random states checked against brute force
 # (as `pytest -m fuzz` does, but with every seed), from a random --fuzz-base, so each run covers new states without slowing pull requests.
 # The base is printed at the top of the run. If a seed fails, opens a "Fuzz tests failed" issue with the
-# seeds and the command to run each again, or comments on the one already open.
+# seeds and the command to run each again, or comments on the one already open. The same goes for a run
+# that takes too long, with the seeds that had failed by then.
 #
 # Also checks the exact results of the slowest performance scenarios (`pytest -m slow`), which CI leaves out,
 # and reports a failure the same way, in a "Slow scenarios failed" issue.
@@ -33,7 +34,8 @@ jobs:
     outputs:
       base: ${{ steps.seeds.outputs.base }}
       seeds: ${{ steps.seeds.outputs.seeds }}
-      failed: ${{ steps.fuzz.outputs.failed }}
+      finished: ${{ steps.fuzz.outputs.finished }}
+      failed: ${{ steps.failed.outputs.failed }}
     defaults:
       run:
         shell: bash
@@ -60,20 +62,28 @@ jobs:
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           echo "seeds=$SEEDS" >> "$GITHUB_OUTPUT"
       - id: fuzz
+        # Below the job's own limit: a step that times out fails, so the steps and jobs after it can report it.
+        timeout-minutes: 50
         env:
+          PYTHONUNBUFFERED: "1"  # so the log has every result so far if time runs out
           BASE: ${{ steps.seeds.outputs.base }}
           SEEDS: ${{ steps.seeds.outputs.seeds }}
         run: |
           set +e
           # By name, not `-m fuzz`, which leaves out the range's first few seeds (unmarked, since a plain
           # `pytest` runs them: FUZZ_ALWAYS in tests/conftest.py). From a random base nothing else would.
-          uv run --no-sync pytest -m "" tests/test_fuzz.py::test_odds_and_search --fuzz-base "$BASE" --fuzz-seeds "$SEEDS" \
+          # -v names each failed seed at once, rather than only in the summary at the end.
+          uv run --no-sync pytest -v -m "" tests/test_fuzz.py::test_odds_and_search --fuzz-base "$BASE" --fuzz-seeds "$SEEDS" \
             -rf --tb=short 2>&1 | tee pytest.log
           status=${PIPESTATUS[0]}
-          failed=$(grep -o '^FAILED tests/test_fuzz.py::test_odds_and_search\[[0-9]*\]' pytest.log \
-            | grep -o '[0-9]*\]$' | tr -d ']' | sort -n | tr '\n' ' ')
-          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+          echo "finished=true" >> "$GITHUB_OUTPUT"
           exit "$status"
+      - id: failed
+        if: failure() && steps.seeds.outcome == 'success'
+        run: |
+          failed=$(grep -o 'FAILED tests/test_fuzz.py::test_odds_and_search\[[0-9]*\]' pytest.log \
+            | grep -o '[0-9]*\]$' | tr -d ']' | sort -nu | tr '\n' ' ')
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
 
   slow:
     runs-on: windows-latest
@@ -93,6 +103,7 @@ jobs:
         shell: bash
         run: echo "started=true" >> "$GITHUB_OUTPUT"
       - run: uv run --no-sync pytest -m slow -rf --tb=short --durations=10
+        timeout-minutes: 20  # below the job's, as for `fuzz`
 
   report:
     # Only a run that got as far as the tests: a failure to set up has no seeds to report.
@@ -107,6 +118,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BASE: ${{ needs.fuzz.outputs.base }}
           SEEDS: ${{ needs.fuzz.outputs.seeds }}
+          FINISHED: ${{ needs.fuzz.outputs.finished }}
           FAILED: ${{ needs.fuzz.outputs.failed }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           KIND: ${{ github.event_name == 'schedule' && 'weekly fuzz run' || 'fuzz run started by hand' }}
@@ -123,8 +135,13 @@ jobs:
             [ "$count" -gt 20 ] && found="$found
 
           (the first 20 of them)"
-          else
+          elif [ -n "$FINISHED" ]; then
             found="No seed's test failed, so something else did: see the run's log."
+          else
+            found="No seed's test had failed by then."
+          fi
+          if [ -z "$FINISHED" ]; then
+            found="It stopped before the end, probably out of time, so some seeds weren't tried. $found"
           fi
           body="The [$KIND]($RUN) failed, on \`--fuzz-base $BASE --fuzz-seeds $SEEDS\`.
 
@@ -151,7 +168,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          body="The slowest performance scenarios [failed]($RUN), at $GITHUB_SHA. The end of the run's log lists which.
+          body="The slowest performance scenarios [failed]($RUN), at $GITHUB_SHA. The end of the run's log lists which, unless it ran out of time.
 
           Run them again with \`uv run pytest -m slow\`, adding \`-k\` for only some."
           open=$(gh issue list --state open --search 'in:title "Slow scenarios failed"' --json number,title \
