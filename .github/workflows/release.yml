@@ -32,7 +32,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           python-version: "3.15"
-          enable-cache: true
+          enable-cache: false  # so nothing in a release comes from an earlier run
       - run: uv sync --locked
       - name: Lint
         run: uv run --no-sync ruff check --output-format=github .
