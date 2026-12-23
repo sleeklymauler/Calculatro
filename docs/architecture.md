@@ -367,7 +367,7 @@ has `dump_lua = false`; the repository's keeps `true`, for development.
 
 Dependabot can't see the bundled Python's version in the build script, so `.github/workflows/python-release.yml`
 runs `scripts/check_python_release.py` every Monday: if python.org has a newer release of the same minor version
-(3.14.x), it opens an issue, "Bundle Python <version>", with the lines to paste, or updates the one already open.
+(3.15.x), it opens an issue, "Bundle Python <version>", with the lines to paste, or updates the one already open.
 It also fails if the pinned SHA-256 isn't python.org's. A new minor version isn't reported. Run the script by
 hand to check before a release.
 
