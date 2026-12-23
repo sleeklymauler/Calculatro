@@ -385,7 +385,7 @@ stick, presses what it's on with A, and hovers it, so the panel's buttons, its p
 works like one too. `controller.lua` does the rest.
 
 - **Hotkeys.** Clicking the right stick shows or hides the panel, and the left stick moves the focus between the
-  hand and the panel, to where it last was on each (`toggle_button`, `jump_button`). They're the only two buttons
+  cards (the hand, jokers and consumables) and the panel, to where it last was on each (`toggle_button`, `jump_button`). They're the only two buttons
   the game leaves unused in a blind. `Calculatro.check_gamepad` reads them from `G.CONTROLLER.pressed_buttons`,
   which `Controller:update` empties later in the frame than the mod's hook on `Game:update`, so it sees each press
   once with no patch or override. It ignores them while the game ignores buttons (`locked`, `locks.frame`, a screen wipe).

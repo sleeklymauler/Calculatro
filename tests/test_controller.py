@@ -165,6 +165,29 @@ def test_left_stick_goes_to_another_card_once_its_own_is_gone(pad):
     assert focused(pad) == 1
 
 
+@pytest.mark.parametrize("button", ["leftstick", "rightstick"])  # back from the panel, and hiding it
+@pytest.mark.parametrize("area", ["jokers", "consumeables"])
+def test_leaving_the_panel_goes_back_to_a_joker_or_consumable(pad, area, button):
+    rt, mod = pad
+    rt.execute(f"CARD = {{config = {{}}, T = {{x = 1, y = 0, w = 2, h = 2.75}}}}; G.{area}.cards = {{CARD}}")
+    rt.execute("G.CONTROLLER.focused.target = CARD")
+    mod.update(0.01)
+    press(pad, "leftstick")
+    assert focused(pad) == "calculatro_search_Any target"
+    press(pad, button)
+    assert rt.eval("G.CONTROLLER.focused.target == CARD")
+
+
+def test_left_stick_goes_to_the_hand_once_the_joker_is_sold(pad):
+    rt, mod = pad
+    rt.execute("G.CONTROLLER.focused.target = G.jokers.cards[1]")
+    mod.update(0.01)
+    press(pad, "leftstick")
+    rt.execute("table.remove(G.jokers.cards, 1)")
+    press(pad, "leftstick")
+    assert focused(pad) == 1
+
+
 def test_left_stick_leaves_a_card_being_dragged(pad):
     rt, _ = pad
     rt.execute("G.CONTROLLER.dragging.target = G.hand.cards[2]")

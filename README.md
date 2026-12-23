@@ -88,7 +88,7 @@ nor while a played hand is scored). Press `C` to hide or show it.
 Any controller Balatro itself works with can use the panel:
 
 - **Click the right stick** (R3) to hide or show it.
-- **Click the left stick** (L3) to jump from your hand to the panel, and again to go back.
+- **Click the left stick** (L3) to jump from a card or joker to the panel, and again to go back to it.
 - Move around the panel with the D-pad or left stick and press its buttons with A (Cross), as in the rest of the
   game. Moving onto a name or a value with a popup shows it. Up from the top row goes on to your jokers.
 - **B** (Circle) is Done in the editor and the settings.

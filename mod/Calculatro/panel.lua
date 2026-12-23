@@ -240,7 +240,7 @@ function Calculatro.refresh_panel()
     if panel then remove_box(panel) end
     Calculatro.panel, Calculatro.panel_key, Calculatro.panel_layout, Calculatro.panel_major = nil, nil, nil, nil
     if not model then
-        if focus and not Calculatro.visible then Calculatro.focus_hand() end  -- hidden by the player
+        if focus and not Calculatro.visible then Calculatro.focus_card() end  -- hidden by the player
         return
     end
 

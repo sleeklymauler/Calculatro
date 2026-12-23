@@ -129,23 +129,31 @@ function Calculatro.restore_focus(panel, focus)
     if e then snap(controller, e) end
 end
 
--- The focus to the hand: the card it was last on, if it's still there.
-function Calculatro.focus_hand()
-    local controller = Calculatro.gamepad()
-    local cards = G.hand and G.hand.cards or {}
-    local target = cards[1]
-    for _, card in ipairs(cards) do
-        if card == Calculatro.last_card then target = card end
+-- Whether a card is in the hand, or is a joker or consumable the player has. One
+-- that's gone (played, sold, used) can still name the area it was in.
+local function is_held(card)
+    for _, area in ipairs({ G.hand or {}, G.jokers or {}, G.consumeables or {} }) do
+        for _, held in ipairs(area.cards or {}) do
+            if held == card then return true end
+        end
     end
+    return false
+end
+
+-- The focus back to the card it was last on (in the hand, a joker or a consumable), or
+-- the hand's first if that's gone.
+function Calculatro.focus_card()
+    local controller, last = Calculatro.gamepad(), Calculatro.last_card
+    local target = last and is_held(last) and last or (G.hand and G.hand.cards or {})[1]
     if controller and target then controller:snap_to({ node = target }) end
 end
 
--- Between the panel and the hand, back to where it last was on each.
+-- Between the panel and the cards, back to where it last was on each.
 function Calculatro.jump_focus()
     local controller, panel = Calculatro.gamepad(), live(Calculatro.panel)
     if not (controller and panel) or (controller.dragging and controller.dragging.target) then return end
     local e = focused(controller)
-    if e and e.UIBox == panel then return Calculatro.focus_hand() end
+    if e and e.UIBox == panel then return Calculatro.focus_card() end
     local last = Calculatro.last_focus
     local target = last and last.page == panel.calculatro_page and by_id(panel.UIRoot, last.id)
     target = target and can_focus(target) and target or starting_point(panel)
@@ -222,7 +230,7 @@ function Calculatro.track_focus()
     guide_to_cards(controller, panel, on_panel)
     if on_panel then
         Calculatro.last_focus = { page = panel.calculatro_page, id = e.config.id }
-    elseif e and G.hand and e.area == G.hand then
+    elseif e and is_held(e) then
         Calculatro.last_card = e
     end
 end
