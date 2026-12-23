@@ -13,7 +13,7 @@ require('calculatro.settings')
 local HANDS, SHORT_NAMES = tracked.HANDS, tracked.SHORT_NAMES
 local NAME_W, VALUE_W, GAP_W = widgets.NAME_W, widgets.VALUE_W, widgets.GAP_W
 local DISCARD_W, CARD_NAME_W, REMOVE_W = widgets.DISCARD_W, widgets.CARD_NAME_W, widgets.REMOVE_W
-local SEARCH_W, EDIT_W, TITLE_W = widgets.SEARCH_W, widgets.EDIT_W, widgets.TITLE_W
+local SEARCH_W, EDIT_W, title_w = widgets.SEARCH_W, widgets.EDIT_W, widgets.title_w
 local SCALE, FONT_PX, TITLE_SCALE, TITLE_ROW = widgets.SCALE, widgets.FONT_PX, widgets.TITLE_SCALE, widgets.TITLE_ROW
 local label, plain, cell, blank, row = widgets.label, widgets.plain, widgets.cell, widgets.blank, widgets.row
 local button, card_name_cell, remove_cell = widgets.button, widgets.card_name_cell, widgets.remove_cell
@@ -422,7 +422,7 @@ function Calculatro.definition(model, per)
     local message = label(model.message or '', colours.muted, SCALE * 0.85)
     local body = {}
     if #list > 0 then
-        local message_w = math.max(width - TITLE_W - PLUS_W - GEAR_W, MESSAGE_W)
+        local message_w = math.max(width - title_w(model.gamepad) - PLUS_W - GEAR_W, MESSAGE_W)
         message.config.calculatro_value = 'message'
         message.config.calculatro_bounce = BOUNCING[model.message] or false
         local message_cell = cell(message_w, 'cr', message)
@@ -430,10 +430,10 @@ function Calculatro.definition(model, per)
             message_cell.config.id, message_cell.config.collideable = 'calculatro_message', true
             message_cell.config.calculatro_popup = model.message_popup
         end
-        body[1] = row({ title(), plus, gear, message_cell }, TITLE_ROW)
+        body[1] = row({ title(model.gamepad), plus, gear, message_cell }, TITLE_ROW)
         body[2] = inset(column_nodes)
     else
-        body[1] = row({ title(), plus, gear }, TITLE_ROW)
+        body[1] = row({ title(model.gamepad), plus, gear }, TITLE_ROW)
         body[2] = row({ message }, { align = 'cm', calculatro_anim = 'empty' })
     end
     return frame(body)

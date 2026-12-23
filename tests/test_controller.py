@@ -7,7 +7,7 @@ The mock of the game's controller has only what the mod uses of it. Its focus is
 import pytest
 
 from mocked_game import MOD_DIR
-from panel_driver import click, find, panel_texts, track
+from panel_driver import click, panel_texts, track
 
 # Elements like the game's, made from a definition: each a child of its parent's, with a place in the box
 # (role.offset) and in the room (T). Cells go left to right and rows top to bottom, which is all the focus needs.
@@ -39,6 +39,12 @@ function UIBox(args)
   return box
 end
 G.deck.T.x = 16
+PROMPT_SPRITES = 0
+function create_button_binding_pip(args)  -- the game's
+  PROMPT_SPRITES = PROMPT_SPRITES + 1
+  local sprite = Sprite(0, 0, args.scale, args.scale, 'gamepad_ui', {x = 16, y = 0})
+  return {n = 'ROOT', config = {}, nodes = {{n = 'O', config = {object = sprite}}}}
+end
 G.SETTINGS.reduced_motion = true  -- nothing here is drawn
 UIElement = {click = function() end, hover = function() end}
 G.CONTROLLER = {
@@ -274,12 +280,17 @@ def test_cells_with_a_popup_take_the_focus(pad):
 
 
 PROMPTS = r"""
+-- Each icon as button:its tile's colour, if it has its sprite, and the buttons the game presses by a binding.
 return function(node)
   local out = {}
   local function walk(n)
     local c = n.config or {}
-    local args = c.focus_args
-    if c.func == 'set_button_pip' then out[#out + 1] = c.text .. ':' .. args.button .. ':' .. args.type end
+    if c.calculatro_prompt then
+      local tile = n.nodes[1]
+      out[#out + 1] = c.calculatro_prompt .. ':' .. (tile.nodes[1] and tile.config.colour)
+    end
+    if c.id == 'calculatro_done' then out[#out + 1] = 'Done' end
+    if c.focus_args and c.focus_args.button then out[#out + 1] = c.text .. '=' .. c.focus_args.button end
     for _, child in ipairs(n.nodes or {}) do walk(child) end
   end
   walk(node)
@@ -288,17 +299,52 @@ end
 """
 
 
+def prompts(rt) -> list[str]:
+    return list(rt.execute(PROMPTS)(rt.eval("BOXES[#BOXES]").definition).values())
+
+
 def test_prompts(pad):
     rt, _ = pad
-
-    def prompts():
-        return list(rt.execute(PROMPTS)(rt.eval("BOXES[#BOXES]").definition).values())
-    assert prompts() == ["CALCULATRO:leftstick:none"]
+    assert prompts(rt) == ["leftstick:muted"]
     for page in ("calculatro_open", "calculatro_settings"):
         assert click(pad, page)
-        assert find(rt, "calculatro_done").config.button
-        assert prompts() == ["CALCULATRO:leftstick:none", "Done:b:none"]
+        assert prompts(rt) == ["leftstick:muted", "b:clear", "Done", "Done=b"]  # B's icon is left of Done
         assert click(pad, "calculatro_done")
+
+
+def test_prompts_only_while_a_gamepad_is_used(pad):
+    rt, mod = pad
+    rt.execute("G.CONTROLLER.HID.controller = false")
+    mod.update(0.01)
+    assert prompts(rt) == []
+    assert click(pad, "calculatro_open")
+    assert prompts(rt) == ["Done", "Done=b"]
+
+
+@pytest.mark.parametrize("pressing", [
+    "G.CONTROLLER.held_buttons = {a = true}", "G.CONTROLLER.is_cursor_down = true", "G.CONTROLLER.L_cursor_queue = {}"])
+def test_prompts_wait_for_a_press_to_end(pad, pressing):
+    """Showing them rebuilds the panel, and a button replaced before it's released isn't clicked."""
+    rt, mod = pad
+    rt.execute("G.CONTROLLER.HID.controller = false")
+    mod.update(0.01)
+    boxes = rt.eval("#BOXES")
+    rt.execute("G.CONTROLLER.HID.controller = true; " + pressing)
+    mod.update(0.01)
+    assert rt.eval("#BOXES") == boxes and prompts(rt) == []
+    rt.execute("G.CONTROLLER.held_buttons, G.CONTROLLER.is_cursor_down, G.CONTROLLER.L_cursor_queue = {}, false, nil")
+    mod.update(0.01)
+    assert prompts(rt) == ["leftstick:muted"]
+
+
+def test_prompt_sprites_are_not_made_for_values_only(pad):
+    """The game keeps every sprite until it's removed, and a definition read for its values is never built."""
+    rt, mod = pad
+    model = mod.panel_model()
+    model.gamepad = True
+    made = rt.eval("PROMPT_SPRITES")
+    rt.eval("require('calculatro.widgets')").without_sprites(mod.definition, model, 4)
+    assert rt.eval("PROMPT_SPRITES") == made
 
 
 def test_no_hook_into_the_games_controller():

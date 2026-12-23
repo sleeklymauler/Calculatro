@@ -18,6 +18,17 @@ function Calculatro.gamepad()
     return controller and controller.HID and controller.HID.controller and controller or nil
 end
 
+-- Whether the panel shows a gamepad's button icons: while one is used. They have
+-- room of their own in the layout, so this rebuilds the panel, which would lose a
+-- press under way (its button would be gone before it's released): it
+-- only changes between presses.
+function Calculatro.show_prompts()
+    local controller = G and G.CONTROLLER or {}
+    local pressing = controller.is_cursor_down or controller.L_cursor_queue or next(controller.held_buttons or {})
+    if not pressing then Calculatro.prompts = Calculatro.gamepad() ~= nil end
+    return Calculatro.prompts
+end
+
 local function focused(controller)
     return controller.focused and controller.focused.target
 end

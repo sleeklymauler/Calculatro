@@ -112,6 +112,7 @@ local function layout_key(model)
     local empty = #model.targets == 0 and #model.cards == 0
     return encode({ targets = rows(model.targets), cards = rows(model.cards), can_add = model.can_add,
                     message = empty and model.message or nil, message_popup = model.message_popup,
+                    gamepad = model.gamepad,  -- its buttons' icons
                     update = model.update })  -- the gear's dot and popup
 end
 
@@ -219,6 +220,7 @@ function Calculatro.refresh_panel()
         model = (Calculatro.editor and Calculatro.editor_model())
              or (Calculatro.settings_open and Calculatro.settings_model())
              or Calculatro.panel_model()
+        model.gamepad = Calculatro.show_prompts() or nil
     end
     local page = model and (model.editor or model.settings)  -- rebuilt by its own buttons (settings also by a newer release)
     local key = model and encode(model)

@@ -15,7 +15,7 @@ require('calculatro.cores')
 
 local array, encode, decode = json.array, json.encode, json.decode
 local SETTINGS_FILE = worker.SETTINGS_FILE
-local CARD_NAME_W, TITLE_W, done_button = widgets.CARD_NAME_W, widgets.TITLE_W, widgets.done_button
+local CARD_NAME_W, title_w, done_cell = widgets.CARD_NAME_W, widgets.title_w, widgets.done_cell
 local ROW_PAD, INSET_PAD, TITLE_ROW = widgets.ROW_PAD, widgets.INSET_PAD, widgets.TITLE_ROW
 local label, plain, row, button = widgets.label, widgets.plain, widgets.row, widgets.button
 local title, frame, inset, cycle, cycle_w = widgets.title, widgets.frame, widgets.inset, widgets.cycle, widgets.cycle_w
@@ -178,10 +178,8 @@ function Calculatro.settings_definition(model)
     end
     return frame({
         row({
-            title(),
-            { n = G.UIT.C, config = { align = 'cr', minw = SETTINGS_W - TITLE_W }, nodes = {
-                done_button(),
-            } },
+            title(model.gamepad),
+            done_cell(SETTINGS_W - title_w(model.gamepad), model.gamepad),
         }, TITLE_ROW),
         row({ label('Settings', C.JOKER_GREY) }, { align = 'cm', calculatro_anim = 'settings' }),
         inset({ { n = G.UIT.C, config = { align = 'tl' }, nodes = rows } }, SETTINGS_W),
