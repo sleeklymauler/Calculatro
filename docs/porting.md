@@ -63,7 +63,7 @@ Wine (`wine_get_version` in `ntdll`, from LuaJIT's FFI or `ctypes`).
 | Where | What | What could go wrong |
 |---|---|---|
 | `app.lua` (`Calculatro.launch`) | `ShellExecuteW` starts `pythonw.exe` | Should work; check it starts with no console window and that the app sees the right working directory |
-| `files.lua`, `worker.lua` | `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING)` replaces `state.json` in one step | Should map to an atomic `rename` on Linux; check the app never sees a missing or half-written file |
+| `files.lua`, `worker.lua` | `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING)` replaces `state.json` and `settings.json` in one step | Should map to an atomic `rename` on Linux; check the app never sees a missing or half-written file |
 | `files.lua`, `worker.lua` | `MultiByteToWideChar(CP_UTF8, ...)` | Should be fine |
 | `memory.lua`, `process.installed_memory` | `GetPhysicallyInstalledSystemMemory`, `GlobalMemoryStatusEx` | Wine's `GetPhysicallyInstalledSystemMemory` is a stub that returns `GlobalMemoryStatusEx`'s total, the usable memory rather than the installed. So a 16 GB machine may read as a little under 16, and lose the 8 GB choice. Round up, or compare with a tolerance, under Wine (both the mod and the app, so they agree) |
 | `process.memory_used` | `K32GetProcessMemoryInfo`'s `PrivateUsage` | Wine's figure may not match the Linux process's real use *(unverified)*, which would make the memory watchdog stop too soon or too late |
@@ -95,7 +95,7 @@ The mod runs on the game's LuaJIT, so the FFI is still there, but the functions 
 platform's version behind the functions the mod already calls, chosen by `jit.os` (`'Windows'`, `'OSX'`;
 Proton reports `'Windows'`), and keep `require('ffi')` failing gracefully for the tests' newer Lua.
 
-- **Replacing the state file** (`files.lua`'s `Calculatro.replace_file`, the copy in `worker.lua`'s thread
+- **Replacing the state and settings files** (`files.lua`'s `Calculatro.replace_file`, the copy in `worker.lua`'s thread
   code). `MoveFileExW` → libc's `rename`, which is atomic and replaces the target on macOS. No
   `MultiByteToWideChar`: macOS paths are UTF-8, which is what `love.filesystem.getSaveDirectory` returns.
   The rule against `io.open`/`os.rename` exists for non-ASCII Windows usernames; on macOS `os.rename` would
@@ -106,7 +106,8 @@ Proton reports `'Windows'`), and keep `require('ffi')` failing gracefully for th
   game's terminal or signals. `os.execute('... &')` would also work, since there's no console window to
   flash, but quoting a path with spaces in it through `/bin/sh` is easy to get wrong. `launch_command` must
   stop turning `/` into `\` and look for `python/bin/python3` (or whatever the release ships), not
-  `python/pythonw.exe`. Check it still returns the game's pid: `GetCurrentProcessId` → `getpid`.
+  `python/pythonw.exe`. `Calculatro.launch` passes it the
+  game's pid: `GetCurrentProcessId` → `getpid`.
 - **Installed memory** (`memory.lua`). `GetPhysicallyInstalledSystemMemory`/`GlobalMemoryStatusEx` →
   `sysctlbyname("hw.memsize", ...)`. It must agree with the app's `process.installed_memory`.
 - **Hiding the home folder in the log** (`log.lua`'s `hide_home`). It folds `/` into `\` and lowercases to
@@ -130,7 +131,7 @@ Proton reports `'Windows'`), and keep `require('ffi')` failing gracefully for th
 - **The state file's path** (`paths.default_state_path`). `%APPDATA%\Balatro` →
   `~/Library/Application Support/Balatro` on macOS (the game's save folder there, as SteamDB and Lovely's
   README give it). `__main__.py`'s `--file` help text names `%APPDATA%` too.
-- **`process.py`**: every function calls `kernel32`. Split it into a Windows and a POSIX implementation
+- **`process.py`**: nearly every function calls `kernel32`. Split it into a Windows and a POSIX implementation
   behind the same functions, chosen on `sys.platform`, keeping the module importable everywhere (the
   workers import it, and the rule is that importing does nothing).
 

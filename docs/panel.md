@@ -192,17 +192,19 @@ panel (the `C` hotkey), hides while the card is dragged, and needs no answer fro
     `SELECTING_HAND`, under a sort mode the mod knows, with nothing dragged, and its face-up cards in
     order by printed values (a safety net that leaks nothing). A mode change on its own isn't a sort.
     Nor is a hand recorded with a face-up card the mod can't place: another mod's rank or suit, or either
-    hidden (`has_place`, `hides`).
+    hidden, but for a Stone Card, which sorts last (`has_place`, `hides`).
   - Using a consumable (`PLAY_TAROT`, `G.TAROT_INTERRUPT`) clears the evidence too, since it may have
     changed a face-down card; it takes a fresh sort after. So does a new run, a load or a new round.
-  - A face-down card that leaves the hand face up becomes its printed values. One discarded face down
+  - A face-down card that leaves the hand face up becomes its printed values (or is dropped, if the mod can't
+    place it). One discarded face down
     (in the discard pile with `wheel_flipped`) stays where it was, as `discarded`. One gone anywhere
     else is dropped from the sorts: what's left of a sorted order is still sorted.
 - **Other mods' cards.** While an unseen card is one the mod can't place, there's no box, since any face-down
   card could be it, and the snapshot sends no observations.
 - **What's possible.** `possible_cards` lists the printed rank and suit pairs in the unseen pool for
   which the other face-down cards can still all be dealt consistently with every sort (a card The Mark
-  drew as a face card only a face card, as the engine models them: `Calculatro.marked`). Face-down
+  drew as a face card only a face card, unless a Tarot has changed it since, as the engine models them:
+  `Calculatro.marked`). Face-down
   cards in no sort are taken to fit, which may list too much when marked ones need face cards that
   others took. Those discarded face down since a sort are still in it, and
   dealt like the rest: of two face-down cards side by side, the left one is still the higher once the

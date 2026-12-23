@@ -104,9 +104,18 @@ to the memory limit (2 GB in 8-12 s; they grow to 4-11.5 GB), before answering f
 - **The walk checks `cancel` as it goes** (`posterior._walked`). It checked once for each layer of states a
   card was put into, and for a Straight Flush a layer can hold millions: up to 4.9 s without checking, so a
   search went on 8.5 s past its limit (more with the garbage collector running). It now checks every 20,000
-  states, and so do the loops closing a symbol and building the branches. Unwinding still takes a moment:
+  states, and more often in the loops closing a symbol and building the branches. Unwinding still takes a moment:
   freeing what the walk built (5.8 s for 11.5 GB, under a second at the default memory limit).
   `test_cancel_is_checked_often_in_the_walk_of_a_straight` covers it.
+
+### Many copies, and nearly empty decks
+
+2026-12-22. Both of these could run for seconds without checking `cancel`, and now check it as they go.
+
+- **Orders of cards alike in print** (`posterior.orders`) were counted in a table of every subset of them, 2^n for
+  n copies: 1 GB for 27. Now only the subsets the sorts can reach are kept, one size at a time.
+- **Checking a window** (`posterior._uniform`) went through every multiset of its cards, far more than there are
+  deals when the deck is nearly empty. It now goes through the deals that fit, whose total shows none is missing.
 
 ## What's still slow
 
@@ -122,7 +131,7 @@ in about a second.
 2. **Best discard on The House's first hand** (all 8 face down, sorted), and **after its first discard**
    (the `HOUSE_EARLIER` hand), for Straight and Straight Flush: many of their discards are case 1. Over 5
    minutes after the first discard. They're given up after about 3 s, once their pace says they can't finish
-   ([below](#a-search-that-cant-finish-gives-up-sooner)), and answered from estimates of every discard from
+   ([above](#a-search-that-cant-finish-gives-up-sooner)), and answered from estimates of every discard from
    the same deals (`engine.SharedDeals`). Not built: working the choices out in order of a quick estimate
    (idea 4 of the plan above).
 3. **Sorts the walk doesn't take**: two modes (sorted both ways), cards alike in print (copies, Stones),
@@ -134,7 +143,7 @@ in about a second.
 5. **The Mark** with sorted face-down cards: windows aren't used there, as The Mark's split already
    weighs the draw by face cards. Four Fingers + Shortcut with Straight Flush or "any" takes seconds.
 6. **Face-down cards in sorts under The Hook and Cerulean Bell**, which take no windows (their deals are
-   summed). Two face-down cards are fine; five kept (`HOUSE_AFTER`) takes from seconds to over a minute.
+   summed). Two face-down cards are fine; five kept (`HOUSE_AFTER`) takes from under a second to over a minute.
    Not measured: DNA's copies of a face-down card (branched on with every unseen card), which the
    estimate covers too (`test_estimates_hold_the_exact_odds`).
 7. **The House's first hand sorted both ways**, kept (see above).

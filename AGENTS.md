@@ -85,7 +85,8 @@ Two halves connected by two JSON files in `%AppData%\Balatro\calculatro_data` (w
   `calculatro/paths.py` and `core.lua` (`data_dir`, `data_files`), which must match too. The odds file never contains `null`
   (the Lua decoder doesn't support it).
 - **Cancellable.** Slow code paths must check the `cancel` Event and raise `engine.Cancelled`, at most 0.1 s
-  of CPU apart (`tests/test_cancel.py`; add a case for a new slow path).
+  of CPU apart (`tests/test_cancel.py`; add a case for a new slow path). The one exception is building a
+  target's patterns, once per set of rules.
 - **Worker processes.** A task's arguments and results (`tasks.py`) must pickle, and `calculatro/__main__.py`
   must do nothing on import: each worker process imports it again
   ([architecture.md](docs/architecture.md#worker-processes)).
