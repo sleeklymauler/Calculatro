@@ -13,8 +13,8 @@ import re
 import sys
 import threading
 import time
-import urllib.request
 from collections.abc import Callable
+lazy import urllib.request  # slow to import (ssl, http), and worker processes never use it
 
 from . import __version__
 
