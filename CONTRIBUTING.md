@@ -58,8 +58,8 @@ PowerShell 7.
    ```
    This replaces `%AppData%\Balatro\Mods\Calculatro` (a release install included) with `mod/Calculatro`, and
    writes the venv's `pythonw.exe` to the mod's `launch.txt`, so the game starts the app from your checkout. Pass
-   `-NoAutoStart` to start the app yourself instead (until you do, the panel says "App didn't start"), and `-GameDir <folder>` if Balatro isn't in Steam's default
-   folder (it's only used to check that Lovely is installed).
+   `-NoAutoStart` to start the app yourself instead (until you do, the panel says "App didn't start"), and `-GameDir <folder>` if Balatro isn't in one of Steam's
+   libraries (it's only used to check that Lovely is installed).
 3. Launch Balatro. The app runs in the background and exits with the game; errors go to
    `%AppData%\Balatro\calculatro_data\calculatro.log`.
 
