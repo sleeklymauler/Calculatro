@@ -45,7 +45,7 @@ The panel only exists in a blind (`Calculatro.in_blind`: `SELECTING_HAND`/`DRAW_
 
 The target editor and the settings stay open while it's hidden like this, and come back as they were
 (View Deck while building a card query, say). They close once the blind they were opened in is over
-(`G.GAME.round` or `G.GAME` changes), or when the player hides the panel with the hotkey.
+(`G.GAME.round` or `G.GAME` changes), or when the player hides the panel.
 
 ## Placement and size
 
@@ -111,7 +111,7 @@ the game's font: the name loses letters, never its suit icons or count). Every c
 and the editor's list, shows a popup while hovered (`card_name_cell`, `hover_popups`: the game's
 `h_popup`, built anew on each hover) in the panel's colours (light text on `inset_colour`, deeper
 shadows) with the full label and what it means (`about`, written by `builder_about` when the query is
-added and kept with it; queries added before that have none). Mouse only for now.
+added and kept with it; queries added before that have none).
 
 ### Approximations and values given up on
 
@@ -375,6 +375,41 @@ paddings, and both are given the Cards tab's height (`EDITOR_H`: five builder ro
 the builder and the list, so Add takes the width the page cycle leaves (`ADD_W`; its label is cut to
 fit with `fit_label`, like the list's names, but has no popup: the builder above it shows every
 choice) and the page cycle doesn't move between pages.
+
+## Controllers
+
+The mod goes through the game's own controller (`G.CONTROLLER`), so every gamepad the game supports works,
+with Steam Input or without. The game moves a *focus* between buttons and cards with the D-pad and the left
+stick, presses what it's on with A, and hovers it, so the panel's buttons, its popups and the
+[face-down hint](#face-down-hint) work as with a mouse. The right stick moves a pointer, which
+works like one too. `controller.lua` does the rest.
+
+- **Hotkeys.** Clicking the right stick shows or hides the panel, and the left stick moves the focus between the
+  hand and the panel, to where it last was on each (`toggle_button`, `jump_button`). They're the only two buttons
+  the game leaves unused in a blind. `Calculatro.check_gamepad` reads them from `G.CONTROLLER.pressed_buttons`,
+  which `Controller:update` empties later in the frame than the mod's hook on `Game:update`, so it sees each press
+  once with no patch or override. It ignores them while the game ignores buttons (`locked`, `locks.frame`, a screen wipe).
+- **Rebuilds.** The game drops the focus from an element that's removed. So `refresh_panel` asks what has it before
+  replacing the box (`panel_focus`) and `restore_focus` gives it to the element with the same `config.id` in
+  the new one, or the nearest if it's gone (the next row's `x` after removing one). Every button and
+  popup cell therefore needs an `id`. Opening the editor or the settings goes to its first control, and closing it
+  back to the button that opened it. A focus that wasn't on the panel is never moved, nor is the right stick's pointer.
+- **Moving it.** Only through `Controller:snap_to`, which the controller acts on after the new box's elements
+  have moved into place in the same frame.
+- **Inert buttons.** The game only focuses what has a `button`, or `force_focus`. A button that turns inert while
+  focused (searching, the tab just chosen, Add once added) is given `force_focus`, so the focus stays until it's
+  moved. Cells with a popup always have it (`hover_popups`).
+- **Up and down.** The game only goes to what's within 45 degrees of the direction, which would leave the `+`, the
+  gear and Add out of reach from most rows. `focus_args.nav = 'wide'` lifts that, but also lets every direction go
+  either way along the row. So each time the focus moves, `guide` makes the buttons in other rows than its own
+  wide, and no others.
+- **Prompts.** The title shows the left stick's icon and Done shows B's, drawn by the game's `set_button_pip` in the
+  controller's style (Xbox, PlayStation or Nintendo) and only while one is used (`widgets.prompt`). They're boxes of
+  their own beside the text, so the layout doesn't change. The game also presses the button whose text has the prompt,
+  which is how B is Done, wherever the focus is.
+
+`tests/test_controller.py` covers this with a mocked controller, which doesn't move the focus by itself: what each
+direction reaches needs the game.
 
 ## Best-discard button
 

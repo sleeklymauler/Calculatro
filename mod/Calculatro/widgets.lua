@@ -342,10 +342,29 @@ local function settings_cell(update)
     return { n = G.UIT.C, config = { align = 'cl', minw = GEAR_W }, nodes = nodes }
 end
 
+-- Has the game show a controller button's icon to the right of a text node, in the
+-- style of the controller being used and only while one is, like the prompts on
+-- its own buttons (G.FUNCS.set_button_pip). It's drawn outside the layout. The
+-- game also clicks the button the text is on when `binding` is pressed.
+local PIP_SCALE = 0.26
+
+local function prompt(node, binding)
+    node.config.func = 'set_button_pip'
+    node.config.focus_args = { button = binding, orientation = 'cr', scale = PIP_SCALE, offset = { x = 0.02, y = 0 },
+                               type = 'none' }  -- the text itself never takes the focus
+    return node
+end
+
 local function title()
     return { n = G.UIT.C, config = { align = 'cl', minw = TITLE_W }, nodes = {
-        label('CALCULATRO', G.C.UI.TEXT_LIGHT, TITLE_SCALE),
+        prompt(label('CALCULATRO', G.C.UI.TEXT_LIGHT, TITLE_SCALE), Calculatro.jump_button),
     } }
+end
+
+-- The editor's and the settings page's Done, which B presses too, as it does the game's Back.
+local function done_button()
+    return button({ prompt(plain('Done'), 'b') }, { 'done' },
+                  { id = 'calculatro_done', w = DONE_W, colour = G.C.ORANGE, padded = true })
 end
 
 -- The frame around the panel's rows, styled like the HUD sidebar: MAIN
@@ -372,7 +391,7 @@ end
 
 return {
     NAME_W = NAME_W, VALUE_W = VALUE_W, GAP_W = GAP_W, DISCARD_W = DISCARD_W, CARD_NAME_W = CARD_NAME_W,
-    REMOVE_W = REMOVE_W, SEARCH_W = SEARCH_W, EDIT_W = EDIT_W, TITLE_W = TITLE_W, DONE_W = DONE_W, GEAR_W = GEAR_W,
+    REMOVE_W = REMOVE_W, SEARCH_W = SEARCH_W, EDIT_W = EDIT_W, TITLE_W = TITLE_W, GEAR_W = GEAR_W,
     SCALE = SCALE, FONT_PX = FONT_PX,
     TEXT_H = TEXT_H, TEXT_PAD = TEXT_PAD, ROW_PAD = ROW_PAD, INSET_PAD = INSET_PAD,
     TITLE_SCALE = TITLE_SCALE, TITLE_ROW = TITLE_ROW, SUIT_ICONS = SUIT_ICONS,
@@ -380,5 +399,5 @@ return {
     card_name_cell = card_name_cell, cell = cell, blank = blank, row = row, padded = padded, button = button,
     cycle = cycle, cycle_w = cycle_w,
     remove_cell = remove_cell, search_cell = search_cell, edit_cell = edit_cell, settings_cell = settings_cell,
-    title = title, frame = frame, inset = inset, without_sprites = without_sprites,
+    title = title, done_button = done_button, frame = frame, inset = inset, without_sprites = without_sprites,
 }

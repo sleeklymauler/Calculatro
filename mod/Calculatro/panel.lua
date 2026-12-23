@@ -11,6 +11,7 @@ require('calculatro.odds')
 require('calculatro.editor')
 require('calculatro.settings')
 require('calculatro.anim')
+require('calculatro.controller')
 
 local array, encode = json.array, json.encode
 local deepen_shadows, strike_through, bounce_text = uibox.deepen_shadows, uibox.strike_through, uibox.bounce_text
@@ -193,8 +194,7 @@ end
 -- The editor and the settings stay open while the panel is hidden for a while
 -- (a menu such as View Deck, a played hand being scored), and close once the
 -- blind they were opened in is over: in another round (G.GAME.round counts the
--- blinds played) or another run. Hiding the panel with the hotkey closes them
--- too (key_pressed).
+-- blinds played) or another run. Hiding the panel closes them too (toggle).
 local function close_pages_after_the_blind()
     local game = G and G.GAME
     local round = game and game.round
@@ -232,11 +232,15 @@ function Calculatro.refresh_panel()
         Calculatro.panel_key = key
         return
     end
-    -- The new panel animates from where this one is drawn.
+    -- The new panel animates from where this one is drawn, and takes over a controller's focus.
     local from = panel and panel.UIRoot and same_place and Calculatro.drawn_layout(panel, Calculatro.clock) or nil
+    local focus = Calculatro.panel_focus(panel)
     if panel then remove_box(panel) end
     Calculatro.panel, Calculatro.panel_key, Calculatro.panel_layout, Calculatro.panel_major = nil, nil, nil, nil
-    if not model then return end
+    if not model then
+        if focus and not Calculatro.visible then Calculatro.focus_hand() end  -- hidden by the player
+        return
+    end
 
     if model.editor then
         panel = build_page(Calculatro.editor_definition(model))
@@ -245,15 +249,39 @@ function Calculatro.refresh_panel()
     else
         panel = build_odds(model, layout, Calculatro.max_panel_height())
     end
+    panel.calculatro_page = (model.editor and 'editor') or (model.settings and 'settings') or 'odds'
     Calculatro.animate(panel, from)
+    Calculatro.restore_focus(panel, focus)
     Calculatro.panel, Calculatro.panel_key, Calculatro.panel_layout, Calculatro.panel_major = panel, key, layout, G.deck
 end
 
-function Calculatro.key_pressed(key)
-    if key ~= Calculatro.toggle_key or not Calculatro.in_blind() then return end
-    if G.CONTROLLER and G.CONTROLLER.text_input_hook then return end
+-- Shows or hides the panel.
+local function toggle()
+    if not Calculatro.in_blind() or (G.CONTROLLER and G.CONTROLLER.text_input_hook) then return end
     Calculatro.visible = not Calculatro.visible
     if not Calculatro.visible then Calculatro.editor, Calculatro.settings_open = nil, nil end
+end
+
+function Calculatro.key_pressed(key)
+    if key == Calculatro.toggle_key then toggle() end
+end
+
+-- A gamepad's own hotkeys, on the two buttons the game leaves unused. Run every frame:
+-- the presses since the last one are in pressed_buttons, which the game's
+-- controller goes through and empties later in the frame, so each is seen
+-- once and no hook of the controller is needed. Ignored while the game
+-- ignores buttons too (Controller:button_press_update).
+function Calculatro.check_gamepad()
+    local controller = Calculatro.gamepad()
+    if not controller then return end
+    Calculatro.track_focus()
+    local pressed, locks = controller.pressed_buttons or {}, controller.locks or {}
+    if controller.locked or locks.frame or G.screenwipe then return end
+    if pressed[Calculatro.toggle_button] then
+        toggle()
+    elseif pressed[Calculatro.jump_button] and Calculatro.in_blind() then
+        Calculatro.jump_focus()
+    end
 end
 
 -- G.FUNCS.calculatro_button, run by the panel's buttons (see `button`).

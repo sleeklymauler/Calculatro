@@ -212,6 +212,7 @@ end
 
 local function hover_popups(e)
     if e.config and e.config.calculatro_popup then
+        e.config.force_focus = true  -- a controller can go to it, button or not, which hovers it
         function e:hover()
             -- Read now: the panel may have updated it in place since (update_values).
             local popup = self.config.calculatro_popup

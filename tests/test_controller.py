@@ -1,0 +1,306 @@
+"""Playing with a controller: the gamepad's hotkeys, and the focus on a panel that's rebuilt as it changes.
+
+The mock of the game's controller has only what the mod uses of it. Its focus is moved by hand, or by the
+`snap_to` the mod asks for, which the game's acts on later in the same frame.
+"""
+
+import pytest
+
+from mocked_game import MOD_DIR
+from panel_driver import click, find, panel_texts, track
+
+# Elements like the game's, made from a definition: each a child of its parent's, with a place in the box
+# (role.offset) and in the room (T). Cells go left to right and rows top to bottom, which is all the focus needs.
+BUILT = r"""
+local mock = UIBox
+function UIBox(args)
+  local box = mock(args)
+  box.role = {major = G.deck}
+  box.T.x, box.T.y = 10, 3
+  local function build(node, x, y)
+    local e = {UIT = node.n, config = node.config or {}, children = {}, UIBox = box,
+               states = {collide = {can = false}, visible = true}}
+    local w, h = 0, 0
+    for _, child in ipairs(node.nodes or {}) do
+      local built
+      if child.n == 'R' then built = build(child, x, y + h) else built = build(child, x + w, y) end
+      e.children[#e.children + 1] = built
+      if child.n == 'R' then w, h = math.max(w, built.T.w), h + built.T.h
+      else w, h = w + built.T.w, math.max(h, built.T.h) end
+    end
+    w, h = math.max(w, e.config.minw or e.config.w or 0.1), math.max(h, e.config.minh or 0.25)
+    e.role = {offset = {x = x, y = y}}
+    e.T = {x = box.T.x + x, y = box.T.y + y, w = w, h = h}
+    return e
+  end
+  local height = box.T.h
+  box.UIRoot = build(args.definition, 0, 0)
+  box.T.h = height  -- what the mod fits its columns by, as in the other tests
+  return box
+end
+G.deck.T.x = 16
+G.SETTINGS.reduced_motion = true  -- nothing here is drawn
+UIElement = {click = function() end, hover = function() end}
+G.CONTROLLER = {
+  HID = {controller = true, dpad = true}, locks = {}, pressed_buttons = {}, focused = {}, dragging = {},
+  snap_to = function(self, args) SNAPS = (SNAPS or 0) + 1; self.focused.target = args.node end,
+}
+function ELEMENT(id)
+  local function walk(e)
+    if e.config.id == id then return e end
+    for _, c in ipairs(e.children) do local found = walk(c); if found then return found end end
+  end
+  return walk(BOXES[#BOXES].UIRoot)
+end
+for _, c in ipairs(G.hand.cards) do c.area = G.hand end
+"""
+
+
+@pytest.fixture
+def pad(lua):
+    """The mod with a gamepad in use, a panel with rows of both kinds, and the focus on the hand's second card."""
+    rt, mod = lua
+    rt.execute(BUILT)
+    track(lua, ("pair", "trips"), ("at least 1 king", "at least 1 ace"))
+    mod.update(1.0)
+    rt.execute("G.CONTROLLER.focused.target = G.hand.cards[2]")
+    mod.update(0.01)
+    return rt, mod
+
+
+def press(pad, button: str) -> None:
+    """A button pressed since the last frame, then the controller emptying its list, as the game's does."""
+    rt, mod = pad
+    rt.eval("G.CONTROLLER.pressed_buttons")[button] = True
+    mod.update(0.01)
+    rt.execute("G.CONTROLLER.pressed_buttons = {}")
+    mod.update(0.01)
+
+
+def focus(pad, id: str) -> None:
+    rt, mod = pad
+    rt.eval("G.CONTROLLER.focused").target = rt.eval("ELEMENT")(id)
+    assert rt.eval("G.CONTROLLER.focused.target") is not None, id
+    mod.update(0.01)
+
+
+def focused(pad) -> str | int | None:
+    """The focused element's id, or the focused card's place in the hand. An element of a box that's been
+    replaced is an error: the game would have dropped it."""
+    rt, _ = pad
+    target = rt.eval("G.CONTROLLER.focused.target")
+    if target is None:
+        return None
+    for i, card in enumerate(rt.eval("G.hand.cards").values(), 1):
+        if rt.eval("rawequal")(card, target):
+            return i
+    assert not target.UIBox.REMOVED
+    return target.config.id
+
+
+# --- The hotkeys -----------------------------------------------------------
+
+def test_right_stick_shows_and_hides_the_panel(pad):
+    rt, _ = pad
+    press(pad, "rightstick")
+    assert panel_texts(rt) is None and focused(pad) == 2
+    press(pad, "rightstick")
+    assert panel_texts(rt) and focused(pad) == 2
+
+
+def test_hiding_the_panel_gives_its_focus_to_the_hand(pad):
+    focus(pad, "calculatro_search_Pair")
+    press(pad, "rightstick")
+    assert focused(pad) == 2
+
+
+@pytest.mark.parametrize("ignoring", [
+    "G.CONTROLLER.locked = true", "G.CONTROLLER.locks.frame = true", "G.screenwipe = {}",
+    "G.CONTROLLER.text_input_hook = {}", "G.CONTROLLER.HID.controller = false"])
+def test_hotkey_is_ignored_when_the_game_ignores_buttons(pad, ignoring):
+    rt, _ = pad
+    rt.execute(ignoring)
+    press(pad, "rightstick")
+    assert panel_texts(rt)
+
+
+def test_hotkeys_do_nothing_outside_a_blind(pad):
+    rt, mod = pad
+    rt.execute("G.STATE = G.STATES.SHOP; SNAPS = 0")
+    press(pad, "rightstick")
+    press(pad, "leftstick")
+    assert mod.visible and rt.eval("SNAPS") == 0
+
+
+def test_left_stick_goes_between_the_hand_and_the_panel(pad):
+    press(pad, "leftstick")
+    assert focused(pad) == "calculatro_search_Any target"
+    focus(pad, "calculatro_remove_Pair")
+    press(pad, "leftstick")
+    assert focused(pad) == 2
+    press(pad, "leftstick")
+    assert focused(pad) == "calculatro_remove_Pair"  # where it was
+
+
+def test_left_stick_with_nothing_to_search(pad):
+    _, mod = pad
+    track(pad)
+    mod.update(0.01)
+    press(pad, "leftstick")
+    assert focused(pad) == "calculatro_open"
+
+
+def test_left_stick_goes_to_another_card_once_its_own_is_gone(pad):
+    rt, _ = pad
+    press(pad, "leftstick")
+    rt.execute("table.remove(G.hand.cards, 2)")
+    press(pad, "leftstick")
+    assert focused(pad) == 1
+
+
+def test_left_stick_leaves_a_card_being_dragged(pad):
+    rt, _ = pad
+    rt.execute("G.CONTROLLER.dragging.target = G.hand.cards[2]")
+    press(pad, "leftstick")
+    assert focused(pad) == 2
+
+
+# --- Keeping the focus -----------------------------------------------------
+
+def test_focus_stays_on_its_button_as_the_panel_is_rebuilt(pad):
+    rt, mod = pad
+    focus(pad, "calculatro_search_Pair")
+    rt.execute("G.CONTROLLER.focused.target.focus_timer = 5")
+    boxes = rt.eval("#BOXES")
+    track(pad, ("pair", "trips", "flush"), ("at least 1 king",))
+    mod.update(0.01)
+    assert rt.eval("#BOXES") > boxes and focused(pad) == "calculatro_search_Pair"
+    assert rt.eval("G.CONTROLLER.focused.target.focus_timer") == 5  # its outline doesn't flash again
+
+
+def test_focus_stays_on_a_button_that_turns_inert(pad):
+    rt, mod = pad
+    focus(pad, "calculatro_search_Pair")
+    assert click(pad, "calculatro_search_Pair")
+    e = rt.eval("G.CONTROLLER.focused.target")
+    assert focused(pad) == "calculatro_search_Pair" and not e.config.button  # searching
+    assert e.config.force_focus and e.states.collide.can  # what the game's controller needs to stay on it
+
+
+def test_removing_a_row_goes_to_the_same_button_of_the_next(pad):
+    focus(pad, "calculatro_remove_at least 1 king")
+    assert click(pad, "calculatro_remove_at least 1 king")
+    assert focused(pad) == "calculatro_remove_at least 1 ace"
+
+
+def test_focus_elsewhere_is_left_alone(pad):
+    rt, mod = pad
+    rt.execute("SNAPS = 0")
+    track(pad, ("flush",))
+    mod.update(0.01)
+    focus(pad, "calculatro_search_Flush")
+    rt.execute("G.CONTROLLER.HID.axis_cursor = true")  # the right stick's pointer
+    track(pad, ("straight", "flush"))
+    mod.update(0.01)
+    assert rt.eval("SNAPS") == 0
+
+
+@pytest.mark.parametrize(("opener", "inside"), [
+    ("calculatro_open", "calculatro_hand_Pair"),
+    ("calculatro_settings", "calculatro_setting_face_down"),
+])
+def test_pages_take_the_focus_and_give_it_back(pad, opener, inside):
+    rt, _ = pad
+    focus(pad, opener)
+    assert click(pad, opener)
+    assert focused(pad) == inside
+    assert click(pad, "calculatro_done")  # what pressing B does too
+    assert focused(pad) == opener
+
+
+def test_page_opened_from_a_row_since_removed(pad):
+    _, mod = pad
+    focus(pad, "calculatro_edit_at least 1 king")
+    assert click(pad, "calculatro_edit_at least 1 king")
+    assert focused(pad) == "calculatro_cmp_prev"
+    mod.remove_card("at least 1 king")
+    assert click(pad, "calculatro_done")
+    assert focused(pad) == "calculatro_search_Any target"
+
+
+def test_done_leaves_the_focus_on_the_hand(pad):
+    rt, mod = pad
+    assert click(pad, "calculatro_open")
+    assert focused(pad) == 2
+    assert click(pad, "calculatro_done")
+    assert focused(pad) == 2
+
+
+# --- What the game's controller reads --------------------------------------
+
+def nav(rt, id: str) -> str | None:
+    args = rt.eval("ELEMENT")(id).config.focus_args
+    return args and args.nav
+
+
+def test_up_and_down_reach_any_row(pad):
+    """The buttons in other rows can be reached from any distance to the side (nav = 'wide'), but not
+    those in the same row, which that would let up and down go to as well."""
+    rt, mod = pad
+    focus(pad, "calculatro_search_Any target")
+    mod.update(0.01)
+    assert nav(rt, "calculatro_open") == nav(rt, "calculatro_settings") == nav(rt, "calculatro_remove_Pair") == "wide"
+    focus(pad, "calculatro_open")
+    mod.update(0.01)
+    assert nav(rt, "calculatro_settings") is None and nav(rt, "calculatro_search_Pair") == "wide"
+    rt.execute("G.CONTROLLER.focused.target = G.hand.cards[1]")
+    mod.update(0.01)
+    assert nav(rt, "calculatro_search_Pair") is None  # from outside the panel, the game's own rules
+
+
+def test_inert_buttons_are_not_made_focusable(pad):
+    rt, mod = pad
+    rt.execute("G.GAME.current_round = {hands_left = 1, discards_left = 0}")  # nothing to search for
+    mod.update(0.01)
+    focus(pad, "calculatro_open")
+    mod.update(0.01)
+    config = rt.eval("ELEMENT")("calculatro_search_Pair").config
+    assert not config.button and not config.focus_args and not config.force_focus
+
+
+def test_cells_with_a_popup_take_the_focus(pad):
+    rt, _ = pad
+    assert rt.eval("ELEMENT")("calculatro_name_at least 1 king").config.force_focus
+
+
+PROMPTS = r"""
+return function(node)
+  local out = {}
+  local function walk(n)
+    local c = n.config or {}
+    local args = c.focus_args
+    if c.func == 'set_button_pip' then out[#out + 1] = c.text .. ':' .. args.button .. ':' .. args.type end
+    for _, child in ipairs(n.nodes or {}) do walk(child) end
+  end
+  walk(node)
+  return out
+end
+"""
+
+
+def test_prompts(pad):
+    rt, _ = pad
+
+    def prompts():
+        return list(rt.execute(PROMPTS)(rt.eval("BOXES[#BOXES]").definition).values())
+    assert prompts() == ["CALCULATRO:leftstick:none"]
+    for page in ("calculatro_open", "calculatro_settings"):
+        assert click(pad, page)
+        assert find(rt, "calculatro_done").config.button
+        assert prompts() == ["CALCULATRO:leftstick:none", "Done:b:none"]
+        assert click(pad, "calculatro_done")
+
+
+def test_no_hook_into_the_games_controller():
+    """The gamepad's presses are read from the controller's list, without patching or overriding the game."""
+    assert (MOD_DIR / "lovely.toml").read_text(encoding="utf-8").count("[patches.pattern]") == 2

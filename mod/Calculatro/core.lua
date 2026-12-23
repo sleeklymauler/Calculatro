@@ -9,6 +9,8 @@ local Calculatro = {
                           -- app's quick try at each value (worker.Limits.quick, 0.25 s)
     timeout = 2,          -- seconds without a reply before assuming the app isn't running
     toggle_key = 'c',     -- shows/hides the panel
+    toggle_button = 'rightstick',  -- the same on a gamepad: clicking the right stick
+    jump_button = 'leftstick',  -- a gamepad's focus from the hand to the panel, and back
     elapsed = 0,
     odds_elapsed = 0,
     clock = 0,
@@ -60,6 +62,9 @@ local Calculatro = {
     editor = nil,    -- {tab = 'hands' or 'cards', page = n} while the target editor is open
     editor_tab = 'hands',  -- the tab last shown, which the editor reopens on
     page_game = nil, page_round = nil,  -- the blind (G.GAME and its round) the editor and settings stay open in
+    -- A gamepad's focus (controller.lua): the panel's button that opened the editor or the
+    -- settings, and where it last was on the panel ({page, id}) and in the hand (a card).
+    page_opener = nil, last_focus = nil, last_card = nil,
     -- Best-discard searches (see "Best discard"): the latest asked for, sent
     -- with every snapshot; the one waiting for the app's reply; and the
     -- options the last reply found, which the search button cycles through.

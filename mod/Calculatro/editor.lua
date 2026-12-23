@@ -9,13 +9,13 @@ local HANDS, SHORT_NAMES, set_of = tracked.HANDS, tracked.SHORT_NAMES, tracked.s
 local OPTIONS, RANKS, SUITS = builder.OPTIONS, builder.RANKS, builder.SUITS
 local SUIT_SYMBOLS, stone_only = builder.SUIT_SYMBOLS, builder.stone_only
 local CARD_NAME_W, REMOVE_W, EDIT_W = widgets.CARD_NAME_W, widgets.REMOVE_W, widgets.EDIT_W
-local TITLE_W, DONE_W = widgets.TITLE_W, widgets.DONE_W
+local TITLE_W = widgets.TITLE_W
 local SCALE, TEXT_H, TEXT_PAD = widgets.SCALE, widgets.TEXT_H, widgets.TEXT_PAD
 local ROW_PAD, INSET_PAD, TITLE_ROW, SUIT_ICONS = widgets.ROW_PAD, widgets.INSET_PAD, widgets.TITLE_ROW, widgets.SUIT_ICONS
 local label, plain, suit_icon, name_label = widgets.label, widgets.plain, widgets.suit_icon, widgets.name_label
 local card_name_cell, cell, blank, row = widgets.card_name_cell, widgets.cell, widgets.blank, widgets.row
 local padded, button, remove_cell, edit_cell = widgets.padded, widgets.button, widgets.remove_cell, widgets.edit_cell
-local title, frame, inset = widgets.title, widgets.frame, widgets.inset
+local title, done_button, frame, inset = widgets.title, widgets.done_button, widgets.frame, widgets.inset
 local cycle, cycle_w = widgets.cycle, widgets.cycle_w
 
 ---------------------------------------------------------------------------
@@ -241,7 +241,7 @@ function Calculatro.editor_definition(model)
         row({
             title(),
             { n = G.UIT.C, config = { align = 'cr', minw = EDITOR_W - TITLE_W }, nodes = {
-                button({ plain('Done') }, { 'done' }, { id = 'calculatro_done', w = DONE_W, colour = C.ORANGE, padded = true }),
+                done_button(),
             } },
         }, TITLE_ROW),
         row({ tab('Hands', 'hands'), blank(0.1), tab('Cards', 'cards') }, { align = 'cm', calculatro_anim = 'tabs' }),
