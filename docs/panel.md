@@ -402,7 +402,9 @@ works like one too. `controller.lua` does the rest.
 - **Up and down.** The game only goes to what's within 45 degrees of the direction, which would leave the `+`, the
   gear and Add out of reach from most rows. `focus_args.nav = 'wide'` lifts that, but also lets every direction go
   either way along the row. So each time the focus moves, `guide` makes the buttons in other rows than its own
-  wide, and no others.
+  wide, and no others. The game then takes the nearest, which can skip a shorter row, so the card builder's rows are
+  numbered (`calculatro_step`, Add's last) and gone through one at a time: those past the next one with something to
+  focus get `type = 'none'`, which can't be focused, until the focus moves.
 - **Up to the jokers.** From the panel's top row, up goes to the nearest joker or consumable, however far to the side:
   `guide_to_cards` makes that card wide while the focus is on that row. Up from the hand keeps the game's 45
   degrees on purpose, so only the cards roughly under the panel go to it: sending every card there would put the panel

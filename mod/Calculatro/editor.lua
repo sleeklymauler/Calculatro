@@ -210,15 +210,19 @@ local function cards_tab(model)
     local name_w = CARD_NAME_W + BUILDER_W - builder_w - EDIT_W - ROW_PAD
     local page = model.pages > 1
         and cycle('calculatro_page', 'Page ' .. model.page .. '/' .. model.pages, PAGE_W, { 'page', -1 }, { 'page', 1 })
+    -- Numbered, down to Add, for a gamepad to go up and down them one at a time (see `guide`).
+    local rows, add = builder_rows(b), add_button(b)
+    for i, r in ipairs(rows) do r.config.calculatro_step = i end
+    add.config.calculatro_step = #rows + 1
     return {
         { n = G.UIT.C, config = { align = 'tl', minh = EDITOR_H }, nodes = {
             { n = G.UIT.R, config = { align = 'tl', padding = 0 }, nodes = {
-                { n = G.UIT.C, config = { align = 'tl', minw = builder_w }, nodes = builder_rows(b) },
+                { n = G.UIT.C, config = { align = 'tl', minw = builder_w }, nodes = rows },
                 blank(BUILDER_GAP),
                 { n = G.UIT.C, config = { align = 'tl' }, nodes = listed_rows(model, name_w) },
             } },
             { n = G.UIT.R, config = { minh = ADD_GAP, padding = 0 }, nodes = {} },
-            row({ add_button(b), { n = G.UIT.C, config = { align = 'cm', minw = PAGE_CELL_W, calculatro_anim = 'pages' },
+            row({ add, { n = G.UIT.C, config = { align = 'cm', minw = PAGE_CELL_W, calculatro_anim = 'pages' },
                                    nodes = { page or nil } } }, { calculatro_anim = 'field:Add' }),
         } },
     }

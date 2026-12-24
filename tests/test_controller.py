@@ -368,6 +368,58 @@ def nav(rt, id: str) -> str | None:
     return args and args.nav
 
 
+def reachable_steps(rt) -> dict[int, set[str]]:
+    """How the focus can get to each numbered row: 'wide', 'none' (it can't) or 'own' (its own row)."""
+    out: dict[int, set[str]] = {}
+
+    def walk(e, step):
+        step = e.config.calculatro_step or step
+        if step and (e.config.button == "calculatro_button" or e.config.force_focus):
+            args = e.config.focus_args
+            out.setdefault(step, set()).add("own" if not args else args.type or args.nav)
+        for child in e.children.values():
+            walk(child, step)
+    walk(rt.eval("BOXES[#BOXES].UIRoot"), None)
+    return out
+
+
+@pytest.mark.parametrize("button", ["calculatro_rank_2", "calculatro_rank_14"])
+def test_the_card_builder_is_gone_through_a_row_at_a_time(pad, button):
+    """From the ace, Special is nearer than the suits, and Count than the row above."""
+    rt, mod = pad
+    assert click(pad, "calculatro_open") and click(pad, "calculatro_tab_cards")
+    focus(pad, button)
+    mod.update(0.01)
+    steps = reachable_steps(rt)
+    [own] = [step for step, ways in steps.items() if ways == {"own"}]
+    assert len(steps) >= 5 and 1 < own < max(steps)
+    assert all(ways == {"wide" if abs(step - own) == 1 else "none"} for step, ways in steps.items() if step != own)
+    assert nav(rt, "calculatro_done") == "wide"  # the rest of the page isn't numbered
+    args = rt.eval("ELEMENT")("calculatro_remove_at least 1 king").config.focus_args
+    assert not args or args.type != "none"
+    rt.execute("G.CONTROLLER.focused.target = G.hand.cards[1]")
+    mod.update(0.01)
+    assert all(ways == {"own"} for ways in reachable_steps(rt).values())  # all there again for L3
+
+
+def test_a_builder_row_with_nothing_to_focus_is_passed(pad):
+    rt, mod = pad
+    assert click(pad, "calculatro_open") and click(pad, "calculatro_tab_cards")
+    focus(pad, "calculatro_rank_14")
+    mod.update(0.01)
+    [own] = [step for step, ways in reachable_steps(rt).items() if ways == {"own"}]
+    rt.eval("""function(step)
+        local function clear(e) e.config.button = nil; for _, c in ipairs(e.children) do clear(c) end end
+        local function walk(e)
+          if e.config.calculatro_step == step then clear(e) end
+          for _, c in ipairs(e.children) do walk(c) end
+        end
+        walk(BOXES[#BOXES].UIRoot) end""")(own + 1)
+    focus(pad, "calculatro_rank_13")
+    mod.update(0.01)
+    assert reachable_steps(rt)[own + 2] == {"wide"}
+
+
 def test_up_and_down_reach_any_row(pad):
     """The buttons in other rows can be reached from any distance to the side (nav = 'wide'), but not
     those in the same row, which that would let up and down go to as well."""

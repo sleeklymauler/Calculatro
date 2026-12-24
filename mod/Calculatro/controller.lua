@@ -189,15 +189,35 @@ end
 -- also to either side, whichever is pressed, within the row. So the buttons
 -- in other rows than `from`, the focused element, are made wide, and the rest
 -- (all of them with nothing on the panel focused) aren't.
+--
+-- It goes to the nearest of those, which can be past a shorter row: from the queen, king and
+-- ace, Special is nearer than the suits. So from a numbered row (config.calculatro_step,
+-- the card builder's), the numbered ones past the next each way that has
+-- something to focus can't be focused at all (type = 'none').
 local function guide(panel, from)
-    local function walk(e)
-        if can_focus(e) then
-            local dy = from and math.abs(e.T.y + e.T.h / 2 - from.T.y - from.T.h / 2) or 0
-            e.config.focus_args = dy > math.max(0.1, e.T.h / 2) and { nav = 'wide' } or nil
-        end
-        for _, child in ipairs(ui_children(e)) do walk(child) end
+    local list, own = {}, nil
+    local function walk(e, step)
+        step = e.config.calculatro_step or step
+        if can_focus(e) then list[#list + 1] = { e = e, step = step } end
+        if e == from then own = step end
+        for _, child in ipairs(ui_children(e)) do walk(child, step) end
     end
     walk(panel.UIRoot)
+    local above, below = -math.huge, math.huge
+    for _, item in ipairs(list) do
+        local step = own and item.step
+        if step and step < own then above = math.max(above, step) end
+        if step and step > own then below = math.min(below, step) end
+    end
+    for _, item in ipairs(list) do
+        local e, step = item.e, own and item.step
+        local dy = from and math.abs(e.T.y + e.T.h / 2 - from.T.y - from.T.h / 2) or 0
+        if step and (step < above or step > below) then
+            e.config.focus_args = { type = 'none' }
+        else
+            e.config.focus_args = dy > math.max(0.1, e.T.h / 2) and { nav = 'wide' } or nil
+        end
+    end
     panel.calculatro_guided = from
 end
 
