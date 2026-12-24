@@ -399,12 +399,13 @@ works like one too. `controller.lua` does the rest.
 - **Inert buttons.** The game only focuses what has a `button`, or `force_focus`. A button that turns inert while
   focused (searching, the tab just chosen, Add once added) is given `force_focus`, so the focus stays until it's
   moved. Cells with a popup always have it (`hover_popups`).
-- **Up and down.** The game only goes to what's within 45 degrees of the direction, which would leave the `+`, the
-  gear and Add out of reach from most rows. `focus_args.nav = 'wide'` lifts that, but also lets every direction go
-  either way along the row. So each time the focus moves, `guide` makes the buttons in other rows than its own
-  wide, and no others. The game then takes the nearest, which can skip a shorter row, so the card builder's rows are
-  numbered (`calculatro_step`, Add's last) and gone through one at a time: those past the next one with something to
-  focus get `type = 'none'`, which can't be focused, until the focus moves.
+- **Up and down.** They go to the panel's nearest button that way, and only leave the panel where it has none (`guide`, each
+  time the focus moves). The game's own rule, the nearest thing within 45 degrees, would leave the `+`, the gear and Add out of
+  reach from most rows, and go to a card in the hand that's nearer than a wide button's middle. So the button to go to
+  is given a `focus_args.funnel_to`, with which the game takes it to be right beside the focused one. The nearest can be
+  past a shorter row, so the card builder's rows are numbered (`calculatro_step`, Add's last) and gone
+  through one at a time, passing those with nothing to focus. The other buttons in other rows get `nav = 'wide'`, which
+  keeps left and right from going to them.
 - **Up to the jokers.** From the panel's top row, up goes to the nearest joker or consumable, however far to the side:
   `guide_to_cards` makes that card wide while the focus is on that row. Up from the hand keeps the game's 45
   degrees on purpose, so only the cards roughly under the panel go to it: sending every card there would put the panel

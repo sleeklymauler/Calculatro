@@ -368,46 +368,84 @@ def nav(rt, id: str) -> str | None:
     return args and args.nav
 
 
-def reachable_steps(rt) -> dict[int, set[str]]:
-    """How the focus can get to each numbered row: 'wide', 'none' (it can't) or 'own' (its own row)."""
-    out: dict[int, set[str]] = {}
+def ways(rt) -> dict[str, str]:
+    """Where up and down go to on the panel: the button the game takes to be just above or below the focused one."""
+    out = {}
+    here = rt.eval("G.CONTROLLER.focused.target.T")
 
-    def walk(e, step):
-        step = e.config.calculatro_step or step
-        if step and (e.config.button == "calculatro_button" or e.config.force_focus):
-            args = e.config.focus_args
-            out.setdefault(step, set()).add("own" if not args else args.type or args.nav)
+    def walk(e):
+        args = e.config.focus_args
+        if args and args.funnel_to:
+            place = args.funnel_to.T
+            assert args.funnel_to.config.focus_args.funnel_from.config.id == e.config.id
+            assert place.x == pytest.approx(here.x + here.w / 2)
+            dy = place.y - here.y - here.h / 2
+            assert 0.1 < abs(dy) < 0.2  # the game ignores what's within 0.1
+            out["up" if dy < 0 else "down"] = e.config.id
         for child in e.children.values():
-            walk(child, step)
-    walk(rt.eval("BOXES[#BOXES].UIRoot"), None)
+            walk(child)
+    walk(rt.eval("BOXES[#BOXES].UIRoot"))
     return out
 
 
-@pytest.mark.parametrize("button", ["calculatro_rank_2", "calculatro_rank_14"])
-def test_the_card_builder_is_gone_through_a_row_at_a_time(pad, button):
-    """From the ace, Special is nearer than the suits, and Count than the row above."""
+def test_up_and_down_go_to_the_nearest_button_of_the_panel(pad):
+    """However far to the side, and whatever else is nearer. Left and right don't leave the row (nav = 'wide')."""
     rt, mod = pad
-    assert click(pad, "calculatro_open") and click(pad, "calculatro_tab_cards")
-    focus(pad, button)
+    track(pad, ("pair", "trips"))  # one column: the mock doesn't line up the rows of two
     mod.update(0.01)
-    steps = reachable_steps(rt)
-    [own] = [step for step, ways in steps.items() if ways == {"own"}]
-    assert len(steps) >= 5 and 1 < own < max(steps)
-    assert all(ways == {"wide" if abs(step - own) == 1 else "none"} for step, ways in steps.items() if step != own)
-    assert nav(rt, "calculatro_done") == "wide"  # the rest of the page isn't numbered
-    args = rt.eval("ELEMENT")("calculatro_remove_at least 1 king").config.focus_args
-    assert not args or args.type != "none"
+    focus(pad, "calculatro_search_Any target")
+    assert ways(rt) == {"up": "calculatro_settings", "down": "calculatro_search_Pair"}
+    assert nav(rt, "calculatro_open") == nav(rt, "calculatro_remove_Pair") == "wide"
+    focus(pad, "calculatro_open")
+    assert ways(rt) == {"down": "calculatro_search_Any target"}  # up leaves the panel
+    assert nav(rt, "calculatro_settings") is None and nav(rt, "calculatro_search_Pair") == "wide"
     rt.execute("G.CONTROLLER.focused.target = G.hand.cards[1]")
     mod.update(0.01)
-    assert all(ways == {"own"} for ways in reachable_steps(rt).values())  # all there again for L3
+    assert ways(rt) == {} and nav(rt, "calculatro_search_Pair") is None  # from outside, the game's own rules
 
 
-def test_a_builder_row_with_nothing_to_focus_is_passed(pad):
+@pytest.fixture
+def cards_tab(pad):
+    """The Cards tab with every row of the card builder in use, down to `not` and Add."""
     rt, mod = pad
     assert click(pad, "calculatro_open") and click(pad, "calculatro_tab_cards")
-    focus(pad, "calculatro_rank_14")
-    mod.update(0.01)
-    [own] = [step for step, ways in reachable_steps(rt).items() if ways == {"own"}]
+    assert click(pad, "calculatro_rank_7") and click(pad, "calculatro_special_next")
+    for id in ("calculatro_negate", "calculatro_add"):
+        assert rt.eval("ELEMENT")(id).config.button, id
+    return pad
+
+
+def step_of(rt, id: str) -> int:
+    """The number of a button's row in the card builder."""
+    return rt.eval("""function(id)
+        local function walk(e, step)
+          step = e.config.calculatro_step or step
+          if e.config.id == id then return step end
+          for _, c in ipairs(e.children) do local found = walk(c, step); if found then return found end end
+        end
+        return walk(BOXES[#BOXES].UIRoot) end""")(id)
+
+
+@pytest.mark.parametrize("button", [
+    "calculatro_preset_next", "calculatro_rank_2", "calculatro_rank_12", "calculatro_rank_13", "calculatro_rank_14",
+    "calculatro_suit_Spades", "calculatro_suit_Diamonds", "calculatro_negate", "calculatro_special_next"])
+def test_the_card_builder_is_gone_through_a_row_at_a_time(cards_tab, button):
+    """From the ace, Special is nearer than the suits, and Count than the row above."""
+    rt, _ = cards_tab
+    focus(cards_tab, button)
+    to, own = ways(rt), step_of(rt, button)
+    assert (step_of(rt, to["up"]), step_of(rt, to["down"])) == (own - 1, own + 1)
+
+
+@pytest.mark.parametrize("button", ["calculatro_negate", "calculatro_special_prev", "calculatro_special_next"])
+def test_down_from_special_goes_to_add(cards_tab, button):
+    focus(cards_tab, button)
+    assert ways(cards_tab[0])["down"] == "calculatro_add"
+
+
+def test_a_builder_row_with_nothing_to_focus_is_passed(cards_tab):
+    rt, _ = cards_tab
+    own = step_of(rt, "calculatro_rank_14")
     rt.eval("""function(step)
         local function clear(e) e.config.button = nil; for _, c in ipairs(e.children) do clear(c) end end
         local function walk(e)
@@ -415,24 +453,8 @@ def test_a_builder_row_with_nothing_to_focus_is_passed(pad):
           for _, c in ipairs(e.children) do walk(c) end
         end
         walk(BOXES[#BOXES].UIRoot) end""")(own + 1)
-    focus(pad, "calculatro_rank_13")
-    mod.update(0.01)
-    assert reachable_steps(rt)[own + 2] == {"wide"}
-
-
-def test_up_and_down_reach_any_row(pad):
-    """The buttons in other rows can be reached from any distance to the side (nav = 'wide'), but not
-    those in the same row, which that would let up and down go to as well."""
-    rt, mod = pad
-    focus(pad, "calculatro_search_Any target")
-    mod.update(0.01)
-    assert nav(rt, "calculatro_open") == nav(rt, "calculatro_settings") == nav(rt, "calculatro_remove_Pair") == "wide"
-    focus(pad, "calculatro_open")
-    mod.update(0.01)
-    assert nav(rt, "calculatro_settings") is None and nav(rt, "calculatro_search_Pair") == "wide"
-    rt.execute("G.CONTROLLER.focused.target = G.hand.cards[1]")
-    mod.update(0.01)
-    assert nav(rt, "calculatro_search_Pair") is None  # from outside the panel, the game's own rules
+    focus(cards_tab, "calculatro_rank_14")
+    assert step_of(rt, ways(rt)["down"]) == own + 2
 
 
 PLACE_CARDS = """

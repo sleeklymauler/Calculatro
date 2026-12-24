@@ -182,18 +182,29 @@ function Calculatro.jump_focus()
     if target then snap(controller, target) end
 end
 
--- The game's controller only moves the focus to what's within 45 degrees of
--- the direction pressed (Controller:update_focus), so from a row's buttons,
--- up wouldn't reach the + and the gear at the far end of the title row. With
--- focus_args.nav = 'wide' it goes up or down to anything above or below, but
--- also to either side, whichever is pressed, within the row. So the buttons
--- in other rows than `from`, the focused element, are made wide, and the rest
--- (all of them with nothing on the panel focused) aren't.
+-- Up and down from a button of the panel (`from`, the focused element; nil with nothing
+-- on the panel focused) go to the panel's nearest one that way, and only leave it where it
+-- has none. The game's controller (Controller:update_focus) goes to the nearest thing
+-- within 45 degrees instead, which wouldn't reach the + and the gear at the far end of the
+-- title row, and can be a card in the hand rather than a wide button (Add) just below.
 --
--- It goes to the nearest of those, which can be past a shorter row: from the queen, king and
--- ace, Special is nearer than the suits. So from a numbered row (config.calculatro_step,
--- the card builder's), the numbered ones past the next each way that has
--- something to focus can't be focused at all (type = 'none').
+-- So the nearest each way is given a focus_args.funnel_to, which the controller takes to be where the
+-- button is: a stand-in just above or below `from`, whose funnel_from sends the
+-- focus on to the button. The rest of the other rows' get nav = 'wide', which keeps left and right
+-- from going to them.
+--
+-- The nearest can be past a shorter row: from the queen, king and ace, Special is
+-- nearer than the suits. So from a numbered row (config.calculatro_step, the card
+-- builder's), the numbered ones past the next with something to focus don't count.
+local JUST_BESIDE = 0.12  -- the controller ignores what's within 0.1
+
+local function stand_in(from, side, target)
+    return { funnel_to = {
+        T = { x = from.T.x + from.T.w / 2, y = from.T.y + from.T.h / 2 + side * JUST_BESIDE, w = 0, h = 0 },
+        config = { focus_args = { funnel_from = target } },
+    } }
+end
+
 local function guide(panel, from)
     local list, own = {}, nil
     local function walk(e, step)
@@ -203,22 +214,29 @@ local function guide(panel, from)
         for _, child in ipairs(ui_children(e)) do walk(child, step) end
     end
     walk(panel.UIRoot)
+    panel.calculatro_guided = from
     local above, below = -math.huge, math.huge
     for _, item in ipairs(list) do
+        item.e.config.focus_args = nil
         local step = own and item.step
         if step and step < own then above = math.max(above, step) end
         if step and step > own then below = math.min(below, step) end
     end
+    if not from then return end
+    local x, y = centre(from, panel)
+    local best, least = {}, {}  -- by side: -1 above, 1 below
     for _, item in ipairs(list) do
         local e, step = item.e, own and item.step
-        local dy = from and math.abs(e.T.y + e.T.h / 2 - from.T.y - from.T.h / 2) or 0
-        if step and (step < above or step > below) then
-            e.config.focus_args = { type = 'none' }
-        else
-            e.config.focus_args = dy > math.max(0.1, e.T.h / 2) and { nav = 'wide' } or nil
+        local ex, ey = centre(e, panel)
+        if math.abs(ey - y) > math.max(0.1, e.T.h / 2) then
+            e.config.focus_args = { nav = 'wide' }
+            local side, distance = ey < y and -1 or 1, math.abs(ex - x) + math.abs(ey - y)
+            if not (step and (step < above or step > below)) and (not least[side] or distance < least[side]) then
+                best[side], least[side] = e, distance
+            end
         end
     end
-    panel.calculatro_guided = from
+    for side, e in pairs(best) do e.config.focus_args = stand_in(from, side, e) end
 end
 
 -- Whether nothing on the panel that takes the focus is in a row above `from`.
