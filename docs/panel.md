@@ -391,7 +391,8 @@ works like one too. `controller.lua` does the rest.
   once with no patch or override. It ignores them while the game ignores buttons (`locked`, `locks.frame`, a screen wipe).
 - **Rebuilds.** The game drops the focus from an element that's removed. So `refresh_panel` asks what has it before
   replacing the box (`panel_focus`) and `restore_focus` gives it to the element with the same `config.id` in
-  the new one, or the nearest if it's gone (the next row's `x` after removing one). Every button and
+  the new one. After removing a row it goes to the `x` of the one that has taken its place in the list (else the last),
+  whichever column that's in now, and if none is left, to the nearest button. Every button and
   popup cell therefore needs an `id`. Opening the editor or the settings goes to its first control, and closing it
   back to the button that opened it. A focus that wasn't on the panel is never moved, nor is the right stick's pointer.
 - **Moving it.** Only through `Controller:snap_to`, which the controller acts on after the new box's elements

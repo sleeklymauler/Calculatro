@@ -59,8 +59,7 @@ local function centre(e, panel)
 end
 
 -- The focusable element nearest to a place, by the distance the game's
--- controller goes by: for a button that's gone, usually the same one of the
--- row that has taken its row's place.
+-- controller goes by: for a button that's gone.
 local function nearest(panel, x, y)
     local best, least
     local function walk(e)
@@ -98,22 +97,46 @@ local function live(panel)
     return panel and panel.UIRoot and not panel.REMOVED and panel or nil
 end
 
--- What of `panel` has the focus, to be given to restore_focus once it's been
--- replaced (removing it takes the focus away); nil if none of it has. Nor while the right
--- stick moves a pointer, which should stay where the player put it.
-function Calculatro.panel_focus(panel)
+-- The element of `panel` with the focus; nil if none has. Nor while the right stick
+-- moves a pointer, which should stay where the player put it.
+local function focused_on(panel)
     local controller = Calculatro.gamepad()
     local e = live(panel) and controller and not controller.HID.axis_cursor and focused(controller)
-    if not e or e.UIBox ~= panel then return nil end
+    return e and e.UIBox == panel and e or nil
+end
+
+-- The rows' buttons of the same kind as the one with this id ('calculatro_remove_Pair': every
+-- row's remove), in the rows' order, down each column in turn.
+local function same_kind(panel, id)
+    local prefix, out = tostring(id):match('^calculatro_%a+_'), {}
+    local function walk(e)
+        if prefix and tostring(e.config.id):sub(1, #prefix) == prefix then out[#out + 1] = e end
+        for _, child in ipairs(ui_children(e)) do walk(child) end
+    end
+    walk(panel.UIRoot)
+    return out
+end
+
+-- What of `panel` has the focus, to be given to restore_focus once it's been
+-- replaced (removing it takes the focus away); nil if none of it has. `row` is
+-- its place among the rows' buttons of its kind.
+function Calculatro.panel_focus(panel)
+    local e = focused_on(panel)
+    if not e then return nil end
     local x, y = centre(e, panel)
-    return { id = e.config.id, page = panel.calculatro_page, x = x, y = y, timer = e.focus_timer }
+    local row
+    for i, other in ipairs(same_kind(panel, e.config.id)) do
+        if other == e then row = i end
+    end
+    return { id = e.config.id, page = panel.calculatro_page, x = x, y = y, row = row, timer = e.focus_timer }
 end
 
 -- The page the focus is on, 'editor' or 'settings', where some of the gamepad's buttons are the
 -- panel's (page_button_pressed); nil on the odds or off the panel.
 function Calculatro.focused_page()
-    local focus = Calculatro.panel_focus(Calculatro.panel)
-    return focus and focus.page ~= 'odds' and focus.page or nil
+    local panel = Calculatro.panel
+    local page = focused_on(panel) and panel.calculatro_page
+    return page and page ~= 'odds' and page or nil
 end
 
 -- Has the icons of those buttons under `e` drawn only while they're the panel's. Decided
@@ -132,8 +155,10 @@ function Calculatro.hide_page_prompts(e)
 end
 
 -- Puts the focus the last panel had (panel_focus) on the one that replaced it:
--- on the same button, or the nearest if it's gone. Opening a page goes to its
--- first control, and closing it goes back to the button that opened it.
+-- on the same button. If its row is gone, on the same button of the row that has taken its
+-- place in the list, or of the last: not of the nearest, since the rows move as the panel
+-- gets narrower or is centred again. If there's none, on the nearest button. Opening a page
+-- goes to its first control, and closing it goes back to the button that opened it.
 function Calculatro.restore_focus(panel, focus)
     local controller = Calculatro.gamepad()
     if not (focus and controller and live(panel)) then return end
@@ -141,7 +166,12 @@ function Calculatro.restore_focus(panel, focus)
     if page == focus.page then
         e = by_id(panel.UIRoot, focus.id)
         -- The game flashes the outline of what it has just focused; this isn't new.
-        if e then e.focus_timer = focus.timer else e = nearest(panel, focus.x, focus.y) end
+        if e then
+            e.focus_timer = focus.timer
+        else
+            local buttons = same_kind(panel, focus.id)
+            e = focus.row and buttons[math.min(focus.row, #buttons)] or nearest(panel, focus.x, focus.y)
+        end
     elseif page == 'odds' then
         e = by_id(panel.UIRoot, Calculatro.page_opener)
     else

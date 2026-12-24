@@ -225,6 +225,36 @@ def test_removing_a_row_goes_to_the_same_button_of_the_next(pad):
     assert focused(pad) == "calculatro_remove_at least 1 ace"
 
 
+@pytest.mark.parametrize("hands, cards", [
+    (("pair",), ("at least 1 king", "at least 1 ace")),  # to one column
+    (("pair", "trips"), ("at least 1 king",)),  # the same, from the last row
+    ((), tuple(f"at least 1 {rank}" for rank in ("king", "ace", "queen", "jack", "9"))),
+    (("pair", "trips", "flush"), tuple(f"at least 1 {rank}" for rank in ("king", "ace", "queen", "jack", "9", "8")))])
+def test_removing_rows_goes_down_the_list_then_up_it(pad, hands, cards):
+    """Whichever column they're in, and however many are left."""
+    rt, mod = pad
+    ids = [f"calculatro_remove_{name}" for name in (
+        *({"pair": "Pair", "trips": "Three of a Kind", "flush": "Flush"}[hand] for hand in hands), *cards)]
+    for start in range(len(ids)):
+        track(pad, hands, cards)
+        mod.update(0.01)
+        left = list(ids)
+        focus(pad, left[start])
+        while len(left) > 1:
+            at = left.index(focused(pad))
+            assert click(pad, left.pop(at))
+            assert focused(pad) == left[min(at, len(left) - 1)]
+
+
+def test_removing_the_only_row(pad):
+    _, mod = pad
+    track(pad, ("pair",))
+    mod.update(0.01)
+    focus(pad, "calculatro_remove_Pair")
+    assert click(pad, "calculatro_remove_Pair")
+    assert focused(pad) in ("calculatro_open", "calculatro_settings")
+
+
 def test_focus_elsewhere_is_left_alone(pad):
     rt, mod = pad
     rt.execute("SNAPS = 0")
