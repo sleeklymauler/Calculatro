@@ -201,6 +201,8 @@ over it, press A on it or move onto it. While you use a controller, the panel sh
   cards.
 - **The bumpers** (LB and RB, or L1 and R1) switch between the editor's Hands and Cards tabs while you're on the panel.
 
+<img width="426" height="240" alt="calculatro_controller" src="https://github.com/user-attachments/assets/2043f393-6124-4947-914f-b62ae6b63edd" />
+
 ## Known limitations
 
 - **Windows only**, for now.
