@@ -12,19 +12,24 @@ local Calculatro = require('calculatro.core')
 local ui_children = require('calculatro.uibox').ui_children
 
 -- The game's controller while the player is using a gamepad, else nil. It's
--- never one with a mouse and keyboard, which have no focus.
+-- never one with a mouse and keyboard, which have no focus. A stick that drifts or is
+-- nudged sets HID.controller and leaves HID.mouse set (or HID.touch): that's still the
+-- mouse, until the game takes the stick for a button or a pointer, which clears them.
 function Calculatro.gamepad()
     local controller = G and G.CONTROLLER
-    return controller and controller.HID and controller.HID.controller and controller or nil
+    local hid = controller and controller.HID
+    return hid and hid.controller and not (hid.mouse or hid.touch) and controller or nil
 end
 
 -- Whether the panel shows a gamepad's button icons: while one is used. They have
 -- room of their own in the layout, so this rebuilds the panel, which would lose a
 -- press under way (its button would be gone before it's released): it
--- only changes between presses.
+-- only changes between presses. Of the held buttons only A's matters, which clicks when it's
+-- released. The sticks and triggers can stay in held_buttons for good: the game stops
+-- reading them once the mouse is used, so it misses their release.
 function Calculatro.show_prompts()
     local controller = G and G.CONTROLLER or {}
-    local pressing = controller.is_cursor_down or controller.L_cursor_queue or next(controller.held_buttons or {})
+    local pressing = controller.is_cursor_down or controller.L_cursor_queue or (controller.held_buttons or {}).a
     if not pressing then Calculatro.prompts = Calculatro.gamepad() ~= nil end
     return Calculatro.prompts
 end

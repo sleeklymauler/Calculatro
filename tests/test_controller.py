@@ -620,6 +620,36 @@ def test_prompts_only_while_a_gamepad_is_used(pad):
     assert prompts(rt) == ["Done"]
 
 
+@pytest.mark.parametrize("pointer", ["mouse", "touch"])
+def test_a_drifting_stick_is_not_a_gamepad_in_use(pad, pointer):
+    """The game's set_HID_flags('axis') sets HID.controller without clearing the mouse's flag."""
+    rt, mod = pad
+    rt.execute(f"G.CONTROLLER.HID = {{{pointer} = true, pointer = true, controller = false}}")
+    mod.update(0.01)
+    boxes = rt.eval("#BOXES")
+    assert prompts(rt) == []
+    for drifting in ("true", "false", "true"):  # each move of the mouse clears it again
+        rt.execute(f"G.CONTROLLER.HID.controller = {drifting}")
+        mod.update(0.01)
+        assert rt.eval("#BOXES") == boxes and prompts(rt) == []
+    rt.execute("G.CONTROLLER.HID = {controller = true, dpad = true}")  # pushed far enough to be a button
+    mod.update(0.01)
+    assert prompts(rt) == ["leftstick:muted"]
+
+
+@pytest.mark.parametrize("held", ["dpleft", "triggerleft"])
+def test_prompts_do_not_wait_for_a_stick_or_trigger(pad, held):
+    """The game never sees one released once the mouse is used, so it stays in held_buttons."""
+    rt, mod = pad
+    rt.execute(f"G.CONTROLLER.held_buttons = {{{held} = true}}")
+    rt.execute("G.CONTROLLER.HID = {mouse = true, pointer = true, controller = false}")
+    mod.update(0.01)
+    assert prompts(rt) == []
+    rt.execute("G.CONTROLLER.HID = {controller = true, dpad = true}")
+    mod.update(0.01)
+    assert prompts(rt) == ["leftstick:muted"]
+
+
 @pytest.mark.parametrize("pressing", [
     "G.CONTROLLER.held_buttons = {a = true}", "G.CONTROLLER.is_cursor_down = true", "G.CONTROLLER.L_cursor_queue = {}"])
 def test_prompts_wait_for_a_press_to_end(pad, pressing):

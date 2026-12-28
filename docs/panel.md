@@ -416,7 +416,10 @@ works like one too. `controller.lua` does the rest.
   PlayStation or Nintendo) and only while one is used (`widgets.prompt`, from the game's `create_button_binding_pip`).
   They're cells of the layout. All but B's are as dark as the panel, so they have a light grey tile behind them. The game's own `set_button_pip` draws its icons as separate boxes, which went under the `+`
   and didn't follow the [animation](#animation). So starting or stopping using a controller rebuilds the panel
-  (`model.gamepad`), but never during a press, which would be lost with its button (`show_prompts`).
+  (`model.gamepad`), but never during a press, which would be lost with its button (`show_prompts`). Of the held
+  buttons that's only A: the game misses the release of a stick or trigger once the mouse is used, so those can stay in
+  `held_buttons`. A drifting stick doesn't count as using a controller: the game then sets `HID.controller` but leaves
+  `HID.mouse` set (`gamepad`).
 - **B is Done, and the bumpers are the editor's tabs, only with the focus on that page** (`page_button_pressed`). Elsewhere they're
   the game's: B unselects the hand's cards, and the bumpers sell and use a joker or consumable. They aren't bound in the
   game's registry (`focus_args.button`), as its own Back buttons are, since that works wherever the focus is and the newest
