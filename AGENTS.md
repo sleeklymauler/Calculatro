@@ -67,7 +67,7 @@ Two halves connected by two JSON files in `%AppData%\Balatro\calculatro_data` (w
 | When working on | Read |
 |---|---|
 | The mod's modules and snapshots, the app's loop, starting the app, logging, releases, the JSON contract | [docs/architecture.md](docs/architecture.md) |
-| The panel, the target editor, the best-discard button | [docs/panel.md](docs/panel.md) |
+| The panel, the target editor, the best-discard button, controllers | [docs/panel.md](docs/panel.md) |
 | Odds, hand patterns, card queries, joker and boss rules, what best discard compares | [docs/probability-model.md](docs/probability-model.md) |
 | The speed of the engine or the search | [docs/performance/](docs/performance/README.md) |
 | Supporting macOS or Linux (Proton) | [docs/porting.md](docs/porting.md) (a draft, not complete) |
@@ -129,7 +129,7 @@ Two halves connected by two JSON files in `%AppData%\Balatro\calculatro_data` (w
 - `tests/test_mod_modules.py` checks the split: every Lua file registered, each module loading on its
   own with no game around, and requiring the modules whose functions it calls.
 
-The panel's real layout and shadows aren't covered by tests, so mod changes need trying in game too.
+The panel's real layout and shadows, and where a controller's focus goes in each direction, aren't covered by tests, so mod changes need trying in game too.
 Only someone with the game can do that, so say what still needs checking.
 
 ## Keeping docs current

@@ -1,7 +1,7 @@
 # The odds panel
 
 The panel the mod draws in game: how it talks to the app, where it goes, how it's built without
-slowing the game down, and its target editor and best-discard button. How the rest of the mod and
+slowing the game down, its target editor and best-discard button, and playing with a controller. How the rest of the mod and
 the app work is in [architecture.md](architecture.md).
 
 ## Talking to the app
@@ -69,7 +69,8 @@ from the label's own UIBox, `G.consumeables.children.area_uibox`, once it exists
   change.
 - **The message.** The message ("Calculating...", "Waiting for app") must never change the panel's
   size, or the columns would flip as it comes and goes. Beside the odds it sits on the title row in a
-  space kept for it whether or not there's one (`MESSAGE_W`, so messages there must be short). Only
+  space kept for it whether or not there's one (`MESSAGE_W`, so messages there must be short: with one
+  column and a [controller](#controllers), whose icon takes some of the row, "App didn't start" shrinks slightly). Only
   with nothing tracked ("Nothing tracked") does it get a row of its own. There's deliberately no hint
   to select cards, and no "No discards left" (the game shows that).
 
@@ -79,7 +80,8 @@ from the label's own UIBox, `G.consumeables.children.area_uibox`, once it exists
   odds values, their staleness and the title row's message; popups are on cells, so whether a value
   has one is layout, but not what it says), since a rebuild costs the game tens of milliseconds.
   The title row's popup is layout, text and all, so "Keep hand" or "Too slow" coming or going rebuilds the
-  panel, and so does a newer release found or gone (the gear's dot).
+  panel, and so do a newer release found or gone (the gear's dot) and starting or stopping using a
+  [controller](#controllers) (its buttons' icons).
   Otherwise the value text nodes (tagged `config.calculatro_value`) get the new text and colour in
   place and the box is laid out again (`update_values`, the game's `recalculate`), and the cells with
   a popup (tagged `config.calculatro_popup_of`, with the same id) get the new popup, which
@@ -166,7 +168,7 @@ so the black suits show on the dark inset. Long hand names are shortened in `SHO
 Hovering a face-down card in hand while selecting shows a small box above it with what that card can
 be, like "6-8 ♥♦" (`hint.lua`), in the popups' colours. It's off unless the player turns on
 "Face-down hints" in [the settings](#settings) (`Calculatro.settings.face_down`). It goes with the
-panel (the `C` hotkey), hides while the card is dragged, and needs no answer from the app.
+panel (hidden with the `C` hotkey or the right stick), hides while the card is dragged, and needs no answer from the app.
 `observe.lua` watches the hand's order either way, so turning it on mid-hand shows the box at once.
 
 - **No hook.** `refresh_hint` reads `states.hover.is` every frame and builds its own box, set up like
@@ -382,7 +384,8 @@ The mod goes through the game's own controller (`G.CONTROLLER`), so every gamepa
 with Steam Input or without. The game moves a *focus* between buttons and cards with the D-pad and the left
 stick, presses what it's on with A, and hovers it, so the panel's buttons, its popups and the
 [face-down hint](#face-down-hint) work as with a mouse. The right stick moves a pointer, which
-works like one too. `controller.lua` does the rest.
+works like one too. The mod does the rest: `controller.lua` the focus, `panel.lua` the buttons (`check_gamepad`)
+and `widgets.lua` their icons (`prompt`).
 
 - **Hotkeys.** Clicking the right stick shows or hides the panel, and the left stick moves the focus between the
   cards (the hand, jokers and consumables) and the panel, to where it last was on each (`toggle_button`, `jump_button`). They're the only two buttons

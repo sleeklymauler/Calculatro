@@ -16,6 +16,7 @@ A Balatro mod for calculating the odds of drawing a target hand (or target cards
   - [Best discard](#best-discard)
   - [Face-down cards](#face-down-cards)
   - [Settings](#settings)
+  - [With a controller](#with-a-controller)
 - [Known limitations](#known-limitations)
 - [Contributing](#contributing)
 - [License](#license)
@@ -25,6 +26,7 @@ A Balatro mod for calculating the odds of drawing a target hand (or target cards
   - Also supports the secret hands: five of a kind, flush house, and flush five.
 - Calculate the probability of drawing specific card types (e.g. 2+ red seals, exactly 1 Lucky card, at most 3 face cards, etc.) for a given discard selection.
 - Find the best discard for a target hand or card count, and select it in your hand.
+- Play with a mouse or a [controller](#with-a-controller).
 - Exact odds, not simulations. While slow odds are worked out, an approximation may show, always marked with an asterisk.
 - No cheating. The deck is exported by the mod to the app as a multiset: draw order is never leaked, and face-down cards, in hand or discarded, are hidden. All probabilities could be calculated by hand by the player, as all information needed to do so is already available in-game.
 - Joker aware: probabilities are accurate when using Jokers like **Four Fingers**, **Shortcut**, **Smeared Joker**, and **Pareidolia**. See [docs/jokers.md](docs/jokers.md#rules-that-matter-to-calculatro).
@@ -81,19 +83,7 @@ files in `%AppData%\Balatro` alone: they're Balatro's settings and saves.
 ## Usage
 
 The panel sits above the deck while you play a blind (not in the shop, blind select, booster packs or menus,
-nor while a played hand is scored). Press `C` to hide or show it.
-
-### With a controller
-
-Any controller Balatro itself works with can use the panel:
-
-- **Click the right stick** (R3) to hide or show it.
-- **Click the left stick** (L3) to jump from a card or joker to the panel, and again to go back to it.
-- Move around the panel with the D-pad or left stick and press its buttons with A (Cross), as in the rest of the
-  game. Moving onto a name or a value with a popup shows it. Up from the top row goes on to your jokers.
-- **B** (Circle) is Done in the editor and the settings while you're on the panel. In your hand it still deselects your
-  cards.
-- **The bumpers** (LB and RB, or L1 and R1) switch between the editor's Hands and Cards tabs while you're on the panel.
+nor while a played hand is scored). Press `C`, or click a controller's right stick, to hide or show it.
 
 ### Choosing what to track
 
@@ -196,6 +186,20 @@ across runs.
   whether a newer version of Calculatro is out. If one is, the gear has a red dot until you update, and the
   settings have a button that opens its download page. The request sends nothing about you or your game (GitHub
   sees your IP address, as with any web page). Turn this off and Calculatro never goes online.
+
+### With a controller
+
+Any controller Balatro itself works with can use the panel. Where the sections above say to click something or hover
+over it, press A on it or move onto it. While you use a controller, the panel shows icons for most of the buttons below.
+
+- **Click the right stick** (R3) to hide or show it.
+- **Click the left stick** (L3) to jump from your cards, jokers or consumables to the panel, and again to go back.
+- Move around the panel with the D-pad or left stick and press its buttons with A (Cross), as in the rest of the
+  game. Moving onto a name or a value with a popup shows it. Up from the top row goes on to your jokers and
+  consumables.
+- **B** (Circle) is Done in the editor and the settings while you're on the panel. In your hand it still deselects your
+  cards.
+- **The bumpers** (LB and RB, or L1 and R1) switch between the editor's Hands and Cards tabs while you're on the panel.
 
 ## Known limitations
 
