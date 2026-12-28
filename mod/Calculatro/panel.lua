@@ -287,7 +287,9 @@ local function page_button_pressed(pressed)
     for name, binding in pairs(Calculatro.tab_buttons) do
         if pressed[binding] then
             pressed[binding] = nil
-            if Calculatro.editor.tab ~= name then Calculatro.act({ 'tab', name }) end
+            -- For the frame after Done, the page is still there but its editor isn't.
+            local editor = Calculatro.editor
+            if editor and editor.tab ~= name then Calculatro.act({ 'tab', name }) end
         end
     end
 end

@@ -333,6 +333,24 @@ def test_bumpers_switch_tabs_on_the_editor(pad):
         assert str(focused(pad)).startswith("calculatro_")
 
 
+@pytest.mark.parametrize("button", ["leftshoulder", "rightshoulder"])
+def test_bumper_in_the_frame_after_done_does_nothing(pad, button):
+    """The game runs Done's click after the mod's update, so the editor is closed but still drawn in the next one."""
+    rt, mod = pad
+    rt.execute("for _, c in ipairs(G.jokers.cards) do c.T = {x = 5, y = 0, w = 2, h = 2.75} end")
+    focus(pad, "calculatro_open")
+    assert click(pad, "calculatro_open")
+    focus(pad, "calculatro_done")
+    done = rt.eval("ELEMENT")("calculatro_done")
+    rt.eval("G.FUNCS")[done.config.button](done)
+    assert mod.editor is None and mod.focused_page() == "editor"
+    rt.eval("G.CONTROLLER.pressed_buttons")[button] = True
+    mod.check_gamepad()  # not through `update`, which would catch an error and log it
+    assert not rt.eval("G.CONTROLLER.pressed_buttons")[button]  # nor does it sell a selected joker
+    mod.update(0.01)
+    assert mod.editor is None and focused(pad) == "calculatro_open"
+
+
 @pytest.mark.parametrize("target", ["G.jokers.cards[1]", "G.hand.cards[1]", "nil"])
 def test_bumpers_are_the_games_off_the_editor(pad, target):
     rt, mod = pad
