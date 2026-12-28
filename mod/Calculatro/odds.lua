@@ -237,7 +237,8 @@ end
 local COLUMN_W = CARD_NAME_W + DISCARD_W + SEARCH_W + REMOVE_W
 local PLUS_W, COLUMN_GAP = 0.35, 0.2
 -- Fits "Calculating..." and "Waiting for app" beside the title and its +
--- and gear. A column leaves more than this, enough for "App didn't start".
+-- and gear. One column leaves more than this, enough for "App didn't start",
+-- except with a controller: its L3 icon takes some, so that shrinks slightly.
 local MESSAGE_W = 1.5
 -- Messages that bounce like the game's text while the app works (see
 -- bounce_text); the rest stay still.
