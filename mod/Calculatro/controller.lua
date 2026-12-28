@@ -234,6 +234,8 @@ end
 -- The nearest can be past a shorter row: from the queen, king and ace, Special is
 -- nearer than the suits. So from a numbered row (config.calculatro_step, the card
 -- builder's), the numbered ones past the next with something to focus don't count.
+-- Nor do those without a number (the tracked list's, beside the builder) while there's
+-- a numbered one that way: the list's second is nearer to Count's far end than Rank is.
 local JUST_BESIDE = 0.12  -- the controller ignores what's within 0.1
 
 local function stand_in(from, side, target)
@@ -264,12 +266,17 @@ local function guide(panel, from)
     local x, y = centre(from, panel)
     local best, least = {}, {}  -- by side: -1 above, 1 below
     for _, item in ipairs(list) do
-        local e, step = item.e, own and item.step
+        local e, step = item.e, item.step
         local ex, ey = centre(e, panel)
-        if math.abs(ey - y) > math.max(0.1, e.T.h / 2) then
+        -- In another row, by the taller of the two: the tracked list's rows are a little off the builder's.
+        if math.abs(ey - y) > math.max(0.1, e.T.h / 2, from.T.h / 2) then
             e.config.focus_args = { nav = 'wide' }
             local side, distance = ey < y and -1 or 1, math.abs(ex - x) + math.abs(ey - y)
-            if not (step and (step < above or step > below)) and (not least[side] or distance < least[side]) then
+            local next_step = side < 0 and above or below  -- infinite with no numbered row that way
+            local counts
+            if step and own then counts = step >= above and step <= below
+            else counts = not own or math.abs(next_step) == math.huge end
+            if counts and (not least[side] or distance < least[side]) then
                 best[side], least[side] = e, distance
             end
         end

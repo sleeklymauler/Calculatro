@@ -485,6 +485,38 @@ def test_down_from_special_goes_to_add(cards_tab, button):
     assert ways(cards_tab[0])["down"] == "calculatro_add"
 
 
+def test_the_tracked_list_is_not_reached_by_up_and_down_from_the_builder(cards_tab):
+    """From the far right of Count with a range, the list's second row is nearer than the row below."""
+    rt, _ = cards_tab
+    while rt.eval("ELEMENT")("calculatro_high_next") is None:
+        assert click(cards_tab, "calculatro_cmp_next")
+    button = "calculatro_high_next"
+    focus(cards_tab, button)
+    at, listed = rt.eval("ELEMENT")(button), rt.eval("ELEMENT")("calculatro_remove_at least 1 ace")
+    # As in the game, whose padding the mock leaves out: just to the right, and a little lower.
+    listed.role.offset.x = at.role.offset.x + at.T.w
+    listed.role.offset.y = at.role.offset.y + at.T.h
+    rt.execute("G.CONTROLLER.focused.target = nil")
+    cards_tab[1].update(0.01)
+    focus(cards_tab, button)
+    assert step_of(rt, ways(rt)["down"]) == step_of(rt, button) + 1
+
+
+def test_right_from_the_rank_row_reaches_the_tracked_list(cards_tab):
+    """The list's rows are shorter than the builder's, so the second's middle is a little off the Rank row's."""
+    rt, _ = cards_tab
+    rank, listed = rt.eval("ELEMENT")("calculatro_preset_next"), rt.eval("ELEMENT")("calculatro_remove_at least 1 ace")
+    rank.T.h, listed.T.h = 0.32, 0.266
+    middle = rank.role.offset.y + rank.T.h / 2
+    for off in (-0.15, 0.15):
+        listed.role.offset.y = middle + off - listed.T.h / 2
+        rt.execute("G.CONTROLLER.focused.target = nil")
+        cards_tab[1].update(0.01)
+        focus(cards_tab, "calculatro_preset_next")
+        assert nav(rt, "calculatro_remove_at least 1 ace") is None  # left to the game, which goes right to it
+        assert step_of(rt, ways(rt)["down"]) == step_of(rt, "calculatro_preset_next") + 1
+
+
 def test_a_builder_row_with_nothing_to_focus_is_passed(cards_tab):
     rt, _ = cards_tab
     own = step_of(rt, "calculatro_rank_14")

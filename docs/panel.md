@@ -405,7 +405,8 @@ works like one too. `controller.lua` does the rest.
   reach from most rows, and go to a card in the hand that's nearer than a wide button's middle. So the button to go to
   is given a `focus_args.funnel_to`, with which the game takes it to be right beside the focused one. The nearest can be
   past a shorter row, so the card builder's rows are numbered (`calculatro_step`, Add's last) and gone
-  through one at a time, passing those with nothing to focus. The other buttons in other rows get `nav = 'wide'`, which
+  through one at a time, passing those with nothing to focus. The tracked list beside them has no numbers, and up and
+  down only go to it from the builder where no numbered row is left that way. The other buttons in other rows get `nav = 'wide'`, which
   keeps left and right from going to them.
 - **Up to the jokers.** From the panel's top row, up goes to the nearest joker or consumable, however far to the side:
   `guide_to_cards` makes that card wide while the focus is on that row. Up from the hand keeps the game's 45
