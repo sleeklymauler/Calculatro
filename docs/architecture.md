@@ -52,11 +52,11 @@ have no cycles, and each loads on its own), and returns only what other modules 
 | `widgets` | the definition nodes and sizes the views share |
 | `uibox` | what's done to a built box, `remove_box` |
 | `anim` | the panel's animation |
-| `controller` | a gamepad's focus on the panel |
+| `controller` | a gamepad's focus, on the panel and between it and the cards |
 | `memory` | the "Memory limit" setting's choices, from the computer's memory (through the FFI) |
 | `cores` | the "Cores used" setting's choices, from the computer's cores |
 | `odds`, `editor`, `settings` | the panel's three views: model, definition (`settings` also reads the settings file) |
-| `panel` | placing and refreshing it |
+| `panel` | placing and refreshing it, its hotkeys and a gamepad's buttons |
 | `observe` | what the hand's order has shown about its face-down cards |
 | `hint` | the box over a hovered face-down card |
 | `calculatro.lua` | only the hooks |

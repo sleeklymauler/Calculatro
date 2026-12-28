@@ -297,7 +297,8 @@ inclusion–exclusion instead of one search over everything.
   (`rest` patterns cover all groups). A plain OR is the one-group case.
 
 **Interchangeable suits.** If swapping any two suits maps the target's
-patterns onto themselves (checked once per target, `_interchangeable`), two
+patterns onto themselves (checked once per target, `_interchangeable`, which
+tries only the swaps of neighbouring suits, since they make up the rest), two
 terms whose suits have the same ranks kept and unseen are equal. Terms are
 keyed by the sorted ranks of their suits and of the other suits, and each is
 computed once. With a full deck and nothing known, as in The House's first

@@ -101,8 +101,9 @@ worker connects to the extension's results pipe, which takes only a few connecti
 ```
 
 The tests cover the app, and run the mod's real Lua (via `lupa`, under both LuaJIT and a newer Lua) against a mocked
-game: the exported snapshot, the panel and its animation, and a lint of the mod's globals. So most mod changes can be tested without the game, but
-please also try them in game, and on a 16:9 screen if you can, since the panel's layout and shadows aren't covered.
+game: the exported snapshot, the panel and its animation, playing with a controller, and a lint of the mod's globals. So most mod changes can be tested without the game, but
+please also try them in game, and on a 16:9 screen if you can, since the panel's layout and shadows aren't covered,
+nor where a controller's focus goes in each direction.
 
 A plain `pytest` also checks the exact results of the performance scenarios, bar the slowest, without timing them
 (`pytest -m slow` checks those, and needs no baseline).

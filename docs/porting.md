@@ -76,6 +76,11 @@ Wine (`wine_get_version` in `ntdll`, from LuaJIT's FFI or `ctypes`).
 | `log.py`, `log.lua` | Writing the home folder as `~` | The home folder is `C:\users\steamuser`, so nothing personal leaks, but tracebacks may also show the Linux path (`Z:\home\<name>\...`) if anything is reached through Wine's `Z:` drive. Consider hiding that too |
 | `release.fetch_latest` | An HTTPS request to GitHub's API | Python needs trusted root certificates from Wine's Windows store *(unverified)*. A failure is harmless: it's logged, and no newer release shows |
 
+Also check playing with a controller, which is how most Steam Deck players will use the panel: that the focus reaches
+it, that both stick clicks arrive, and that the buttons' icons are right
+([panel.md](panel.md#controllers)). The mod only goes through the game's own controller code, so nothing there is
+specific to Windows.
+
 Also worth measuring: how fast the engine runs under Wine (`benchmark.py` with the bundled Python), and how
 Steam Deck's 4 cores and 16 GB, shared with the GPU, fit Auto's choices in `process.auto_cores`.
 
@@ -172,10 +177,11 @@ Proton reports `'Windows'`), and keep `require('ffi')` failing gracefully for th
   `xattr -dr com.apple.quarantine` on the mod folder. The mod should log a clear error when the start fails
   because of this.
 - **Scripts.** `build_release.ps1` and `install_mod.ps1` are PowerShell and Windows-shaped (`$env:APPDATA`,
-  `Scripts\pythonw.exe`, `Balatro.exe`). Either make them work under `pwsh` on macOS, or add shell versions.
+  `Scripts\pythonw.exe`, `Balatro.exe`, and Steam's folder read from the registry). Either make them work under `pwsh` on macOS, or add shell versions.
   The macOS install writes the venv's `bin/python` to `launch.txt`.
 - **The release workflow** builds on `windows-latest` only; add a `macos-latest` job for the macOS zip, and
-  name the zips by platform (`-windows.zip`, `-macos-arm64.zip`, ...).
+  name the zips by platform (`-windows.zip`, `-macos-arm64.zip`, ...). Its `attest` and `release` jobs take only
+  `Calculatro-*-windows.zip`, so they need the new zips too.
 
 ## For both
 
