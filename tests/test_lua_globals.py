@@ -19,7 +19,7 @@ MOD = sorted(
 )
 
 # The game's globals the mod uses; add to this when it uses another.
-GAME_GLOBALS = {"G", "love", "Sprite", "UIBox", "UIElement", "prep_draw"}
+GAME_GLOBALS = {"G", "love", "Sprite", "UIBox", "UIElement", "create_button_binding_pip", "prep_draw"}
 
 SCAN = r"""
 local util, bit = require("jit.util"), require("bit")

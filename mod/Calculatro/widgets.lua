@@ -342,10 +342,49 @@ local function settings_cell(update)
     return { n = G.UIT.C, config = { align = 'cl', minw = GEAR_W }, nodes = nodes }
 end
 
-local function title()
-    return { n = G.UIT.C, config = { align = 'cl', minw = TITLE_W }, nodes = {
-        label('CALCULATRO', G.C.UI.TEXT_LIGHT, TITLE_SCALE),
+-- A controller button's icon, in the style of the controller being used, from the
+-- game's own prompts (create_button_binding_pip). It's a cell of the layout,
+-- so it has room of its own and moves with the panel's animation; the game's
+-- set_button_pip would draw it over what's beside it, and at its final place at once.
+-- As tall as the title, so it doesn't make its row taller. `tile_colour`: a tile
+-- behind it, for an icon as dark as the panel.
+local PROMPT_SIZE = TEXT_H * TITLE_SCALE / SCALE
+local PROMPT_W = PROMPT_SIZE + 0.06
+
+local function prompt(binding, tile_colour)
+    local nodes = {}
+    if not values_only then  -- see without_sprites
+        nodes = create_button_binding_pip({ button = binding, scale = PROMPT_SIZE }).nodes
+        local states = nodes[1].config.object.states
+        states.drag.can, states.hover.can, states.collide.can = false, false, false
+        nodes[1].config.can_collide = false
+    end
+    local tile = { n = G.UIT.C, config = { align = 'cm', minw = PROMPT_SIZE, minh = PROMPT_SIZE, padding = 0, r = 0.06,
+                                           colour = tile_colour or G.C.CLEAR }, nodes = nodes }
+    return { n = G.UIT.C, config = { align = 'cm', minw = PROMPT_W, padding = 0, calculatro_prompt = binding },
+             nodes = { tile } }
+end
+
+-- The title, and while a gamepad is used (`gamepad`) the icon of the button that
+-- goes to the panel and back. title_w is its width.
+local function title_w(gamepad) return TITLE_W + (gamepad and PROMPT_W or 0) end
+
+-- The stick's icon is dark grey with a white arrow: a light grey tile shows both.
+local function title(gamepad)
+    return { n = G.UIT.C, config = { align = 'cl', minw = title_w(gamepad) }, nodes = {
+        { n = G.UIT.C, config = { align = 'cl', minw = TITLE_W }, nodes = {
+            label('CALCULATRO', G.C.UI.TEXT_LIGHT, TITLE_SCALE),
+        } },
+        gamepad and prompt(Calculatro.jump_button, G.C.JOKER_GREY) or nil,
     } }
+end
+
+-- The editor's and the settings page's Done, at the right of a cell `w` wide.
+-- While a gamepad is used, the icon of the button that presses it too (check_gamepad) is
+-- on its left.
+local function done_cell(w, gamepad)
+    local done = button({ plain('Done') }, { 'done' }, { id = 'calculatro_done', w = DONE_W, colour = G.C.ORANGE, padded = true })
+    return { n = G.UIT.C, config = { align = 'cr', minw = w }, nodes = gamepad and { prompt(Calculatro.done_button), done } or { done } }
 end
 
 -- The frame around the panel's rows, styled like the HUD sidebar: MAIN
@@ -372,7 +411,7 @@ end
 
 return {
     NAME_W = NAME_W, VALUE_W = VALUE_W, GAP_W = GAP_W, DISCARD_W = DISCARD_W, CARD_NAME_W = CARD_NAME_W,
-    REMOVE_W = REMOVE_W, SEARCH_W = SEARCH_W, EDIT_W = EDIT_W, TITLE_W = TITLE_W, DONE_W = DONE_W, GEAR_W = GEAR_W,
+    REMOVE_W = REMOVE_W, SEARCH_W = SEARCH_W, EDIT_W = EDIT_W, GEAR_W = GEAR_W,
     SCALE = SCALE, FONT_PX = FONT_PX,
     TEXT_H = TEXT_H, TEXT_PAD = TEXT_PAD, ROW_PAD = ROW_PAD, INSET_PAD = INSET_PAD,
     TITLE_SCALE = TITLE_SCALE, TITLE_ROW = TITLE_ROW, SUIT_ICONS = SUIT_ICONS,
@@ -380,5 +419,5 @@ return {
     card_name_cell = card_name_cell, cell = cell, blank = blank, row = row, padded = padded, button = button,
     cycle = cycle, cycle_w = cycle_w,
     remove_cell = remove_cell, search_cell = search_cell, edit_cell = edit_cell, settings_cell = settings_cell,
-    title = title, frame = frame, inset = inset, without_sprites = without_sprites,
+    title = title, title_w = title_w, done_cell = done_cell, prompt = prompt, frame = frame, inset = inset, without_sprites = without_sprites,
 }

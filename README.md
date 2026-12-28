@@ -83,6 +83,18 @@ files in `%AppData%\Balatro` alone: they're Balatro's settings and saves.
 The panel sits above the deck while you play a blind (not in the shop, blind select, booster packs or menus,
 nor while a played hand is scored). Press `C` to hide or show it.
 
+### With a controller
+
+Any controller Balatro itself works with can use the panel:
+
+- **Click the right stick** (R3) to hide or show it.
+- **Click the left stick** (L3) to jump from a card or joker to the panel, and again to go back to it.
+- Move around the panel with the D-pad or left stick and press its buttons with A (Cross), as in the rest of the
+  game. Moving onto a name or a value with a popup shows it. Up from the top row goes on to your jokers.
+- **B** (Circle) is Done in the editor and the settings while you're on the panel. In your hand it still deselects your
+  cards.
+- **The bumpers** (LB and RB, or L1 and R1) switch between the editor's Hands and Cards tabs while you're on the panel.
+
 ### Choosing what to track
 
 Press the `+` beside "CALCULATRO" to open the editor, and Done to go back to the odds.
@@ -196,8 +208,7 @@ across runs.
   seconds or more than the memory limit.
 - **On one core** (Auto on a PC with fewer than 8 cores), a best-discard search slows down the odds being worked
   out beside it, so more of them may end as approximations.
-- **Mouse only.** The panel's buttons and popups don't work with a controller, and the `C` hotkey can't be
-  changed.
+- **Fixed hotkeys.** The `C` hotkey and the controller's stick clicks can't be changed.
 
 ## Contributing
 

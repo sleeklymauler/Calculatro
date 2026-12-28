@@ -4,7 +4,7 @@
 
 -- This module is what the game's hooks call (see lovely.toml). The rest are its
 -- parts, each requiring the ones it needs: core (shared table), json, tracked,
--- builder, snapshot, search, worker, files, log, app, widgets, uibox, anim, odds, editor,
+-- builder, snapshot, search, worker, files, log, app, widgets, uibox, anim, controller, odds, editor,
 -- memory, cores, settings, panel, observe, hint. Every one must be registered in lovely.toml, under calculatro.<name>:
 -- other mods share package.preload, and some of them have a json too.
 
@@ -43,6 +43,7 @@ function Calculatro.update(dt)
         guard('reading odds', Calculatro.read_odds)
     end
     guard('checking on the app', Calculatro.check_app)
+    guard('gamepad', Calculatro.check_gamepad)  -- before the panel, which it may show or hide
     guard('panel', Calculatro.refresh_panel)
     guard('hint', Calculatro.refresh_hint)
 end
