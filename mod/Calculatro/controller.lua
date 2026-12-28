@@ -119,7 +119,7 @@ end
 
 -- What of `panel` has the focus, to be given to restore_focus once it's been
 -- replaced (removing it takes the focus away); nil if none of it has. `row` is
--- its place among the rows' buttons of its kind.
+-- its place among the rows' buttons of its kind, on the tracked list's page `list_page`.
 function Calculatro.panel_focus(panel)
     local e = focused_on(panel)
     if not e then return nil end
@@ -128,7 +128,8 @@ function Calculatro.panel_focus(panel)
     for i, other in ipairs(same_kind(panel, e.config.id)) do
         if other == e then row = i end
     end
-    return { id = e.config.id, page = panel.calculatro_page, x = x, y = y, row = row, timer = e.focus_timer }
+    return { id = e.config.id, page = panel.calculatro_page, list_page = panel.calculatro_list_page,
+             x = x, y = y, row = row, timer = e.focus_timer }
 end
 
 -- The page the focus is on, 'editor' or 'settings', where some of the gamepad's buttons are the
@@ -169,8 +170,10 @@ function Calculatro.restore_focus(panel, focus)
         if e then
             e.focus_timer = focus.timer
         else
-            local buttons = same_kind(panel, focus.id)
-            e = focus.row and buttons[math.min(focus.row, #buttons)] or nearest(panel, focus.x, focus.y)
+            local buttons, row = same_kind(panel, focus.id), focus.row
+            -- The only row of the list's last page is gone, so this is the page before.
+            if row and (panel.calculatro_list_page or 0) < (focus.list_page or 0) then row = #buttons end
+            e = row and buttons[math.min(row, #buttons)] or nearest(panel, focus.x, focus.y)
         end
     elseif page == 'odds' then
         e = by_id(panel.UIRoot, Calculatro.page_opener)

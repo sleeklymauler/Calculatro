@@ -253,6 +253,7 @@ function Calculatro.refresh_panel()
         panel = build_odds(model, layout, Calculatro.max_panel_height())
     end
     panel.calculatro_page = (model.editor and 'editor') or (model.settings and 'settings') or 'odds'
+    panel.calculatro_list_page = model.page  -- of the editor's tracked card queries
     Calculatro.animate(panel, from)
     Calculatro.restore_focus(panel, focus)
     Calculatro.panel, Calculatro.panel_key, Calculatro.panel_layout, Calculatro.panel_major = panel, key, layout, G.deck

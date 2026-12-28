@@ -246,6 +246,18 @@ def test_removing_rows_goes_down_the_list_then_up_it(pad, hands, cards):
             assert focused(pad) == left[min(at, len(left) - 1)]
 
 
+def test_removing_the_only_row_of_the_last_page(pad):
+    """The list goes back a page, to its last row."""
+    rt, mod = pad
+    names = [f"at least 1 {rank}" for rank in ("king", "ace", "queen", "jack", "9", "8")]
+    track(pad, (), names)
+    assert click(pad, "calculatro_open") and click(pad, "calculatro_tab_cards")
+    assert click(pad, "calculatro_page_next") and mod.editor.page == 2
+    focus(pad, f"calculatro_remove_{names[5]}")
+    assert click(pad, f"calculatro_remove_{names[5]}")
+    assert mod.editor.page == 1 and focused(pad) == f"calculatro_remove_{names[4]}"
+
+
 def test_removing_the_only_row(pad):
     _, mod = pad
     track(pad, ("pair",))
