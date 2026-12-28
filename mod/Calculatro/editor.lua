@@ -9,13 +9,13 @@ local HANDS, SHORT_NAMES, set_of = tracked.HANDS, tracked.SHORT_NAMES, tracked.s
 local OPTIONS, RANKS, SUITS = builder.OPTIONS, builder.RANKS, builder.SUITS
 local SUIT_SYMBOLS, stone_only = builder.SUIT_SYMBOLS, builder.stone_only
 local CARD_NAME_W, REMOVE_W, EDIT_W = widgets.CARD_NAME_W, widgets.REMOVE_W, widgets.EDIT_W
-local TITLE_W, DONE_W = widgets.TITLE_W, widgets.DONE_W
 local SCALE, TEXT_H, TEXT_PAD = widgets.SCALE, widgets.TEXT_H, widgets.TEXT_PAD
 local ROW_PAD, INSET_PAD, TITLE_ROW, SUIT_ICONS = widgets.ROW_PAD, widgets.INSET_PAD, widgets.TITLE_ROW, widgets.SUIT_ICONS
 local label, plain, suit_icon, name_label = widgets.label, widgets.plain, widgets.suit_icon, widgets.name_label
 local card_name_cell, cell, blank, row = widgets.card_name_cell, widgets.cell, widgets.blank, widgets.row
 local padded, button, remove_cell, edit_cell = widgets.padded, widgets.button, widgets.remove_cell, widgets.edit_cell
-local title, frame, inset = widgets.title, widgets.frame, widgets.inset
+local title, title_w, done_cell = widgets.title, widgets.title_w, widgets.done_cell
+local frame, inset, prompt = widgets.frame, widgets.inset, widgets.prompt
 local cycle, cycle_w = widgets.cycle, widgets.cycle_w
 
 ---------------------------------------------------------------------------
@@ -210,15 +210,19 @@ local function cards_tab(model)
     local name_w = CARD_NAME_W + BUILDER_W - builder_w - EDIT_W - ROW_PAD
     local page = model.pages > 1
         and cycle('calculatro_page', 'Page ' .. model.page .. '/' .. model.pages, PAGE_W, { 'page', -1 }, { 'page', 1 })
+    -- Numbered, down to Add, for a gamepad to go up and down them one at a time (see `guide`).
+    local rows, add = builder_rows(b), add_button(b)
+    for i, r in ipairs(rows) do r.config.calculatro_step = i end
+    add.config.calculatro_step = #rows + 1
     return {
         { n = G.UIT.C, config = { align = 'tl', minh = EDITOR_H }, nodes = {
             { n = G.UIT.R, config = { align = 'tl', padding = 0 }, nodes = {
-                { n = G.UIT.C, config = { align = 'tl', minw = builder_w }, nodes = builder_rows(b) },
+                { n = G.UIT.C, config = { align = 'tl', minw = builder_w }, nodes = rows },
                 blank(BUILDER_GAP),
                 { n = G.UIT.C, config = { align = 'tl' }, nodes = listed_rows(model, name_w) },
             } },
             { n = G.UIT.R, config = { minh = ADD_GAP, padding = 0 }, nodes = {} },
-            row({ add_button(b), { n = G.UIT.C, config = { align = 'cm', minw = PAGE_CELL_W, calculatro_anim = 'pages' },
+            row({ add, { n = G.UIT.C, config = { align = 'cm', minw = PAGE_CELL_W, calculatro_anim = 'pages' },
                                    nodes = { page or nil } } }, { calculatro_anim = 'field:Add' }),
         } },
     }
@@ -237,14 +241,17 @@ function Calculatro.editor_definition(model)
                       { id = 'calculatro_tab_' .. name, w = TAB_W, colour = C.GREY, off_colour = C.RED, padded = true,
                         outline = chosen and 1 or nil })
     end
+    local tabs = { tab('Hands', 'hands'), blank(0.1), tab('Cards', 'cards') }
+    if model.gamepad then
+        table.insert(tabs, 1, prompt(Calculatro.tab_buttons.hands, C.JOKER_GREY))
+        tabs[#tabs + 1] = prompt(Calculatro.tab_buttons.cards, C.JOKER_GREY)
+    end
     return frame({
         row({
-            title(),
-            { n = G.UIT.C, config = { align = 'cr', minw = EDITOR_W - TITLE_W }, nodes = {
-                button({ plain('Done') }, { 'done' }, { id = 'calculatro_done', w = DONE_W, colour = C.ORANGE, padded = true }),
-            } },
+            title(model.gamepad),
+            done_cell(EDITOR_W - title_w(model.gamepad), model.gamepad),
         }, TITLE_ROW),
-        row({ tab('Hands', 'hands'), blank(0.1), tab('Cards', 'cards') }, { align = 'cm', calculatro_anim = 'tabs' }),
+        row(tabs, { align = 'cm', calculatro_anim = 'tabs' }),
         inset(model.tab == 'hands' and hands_tab(model) or cards_tab(model), EDITOR_W),
     })
 end

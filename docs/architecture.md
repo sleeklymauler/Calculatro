@@ -25,7 +25,7 @@ again first (`worker.write_file`, `log_error`), in case the player deleted it wh
 for `calculatro.lua`). Lovely's names are keys in `package.preload`, which every mod shares, so a
 bare `json` would clash with other mods'. A new file must be registered there. It also patches
 `Game:update` to call `calculatro.lua` every frame, and `Controller:key_press_update` for the
-panel's hotkey (`C`).
+panel's hotkey (`C`). A gamepad's hotkeys need no patch ([panel.md](panel.md#controllers)).
 
 `Calculatro.json` and `steamodded.lua` are only for Steamodded, which the mod doesn't need: with
 Steamodded installed, they give the mod's entry in its mod list a version, author, description and
@@ -52,6 +52,7 @@ have no cycles, and each loads on its own), and returns only what other modules 
 | `widgets` | the definition nodes and sizes the views share |
 | `uibox` | what's done to a built box, `remove_box` |
 | `anim` | the panel's animation |
+| `controller` | a gamepad's focus on the panel |
 | `memory` | the "Memory limit" setting's choices, from the computer's memory (through the FFI) |
 | `cores` | the "Cores used" setting's choices, from the computer's cores |
 | `odds`, `editor`, `settings` | the panel's three views: model, definition (`settings` also reads the settings file) |

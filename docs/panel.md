@@ -45,7 +45,7 @@ The panel only exists in a blind (`Calculatro.in_blind`: `SELECTING_HAND`/`DRAW_
 
 The target editor and the settings stay open while it's hidden like this, and come back as they were
 (View Deck while building a card query, say). They close once the blind they were opened in is over
-(`G.GAME.round` or `G.GAME` changes), or when the player hides the panel with the hotkey.
+(`G.GAME.round` or `G.GAME` changes), or when the player hides the panel.
 
 ## Placement and size
 
@@ -111,7 +111,7 @@ the game's font: the name loses letters, never its suit icons or count). Every c
 and the editor's list, shows a popup while hovered (`card_name_cell`, `hover_popups`: the game's
 `h_popup`, built anew on each hover) in the panel's colours (light text on `inset_colour`, deeper
 shadows) with the full label and what it means (`about`, written by `builder_about` when the query is
-added and kept with it; queries added before that have none). Mouse only for now.
+added and kept with it; queries added before that have none).
 
 ### Approximations and values given up on
 
@@ -375,6 +375,61 @@ paddings, and both are given the Cards tab's height (`EDITOR_H`: five builder ro
 the builder and the list, so Add takes the width the page cycle leaves (`ADD_W`; its label is cut to
 fit with `fit_label`, like the list's names, but has no popup: the builder above it shows every
 choice) and the page cycle doesn't move between pages.
+
+## Controllers
+
+The mod goes through the game's own controller (`G.CONTROLLER`), so every gamepad the game supports works,
+with Steam Input or without. The game moves a *focus* between buttons and cards with the D-pad and the left
+stick, presses what it's on with A, and hovers it, so the panel's buttons, its popups and the
+[face-down hint](#face-down-hint) work as with a mouse. The right stick moves a pointer, which
+works like one too. `controller.lua` does the rest.
+
+- **Hotkeys.** Clicking the right stick shows or hides the panel, and the left stick moves the focus between the
+  cards (the hand, jokers and consumables) and the panel, to where it last was on each (`toggle_button`, `jump_button`). They're the only two buttons
+  the game leaves unused in a blind. `Calculatro.check_gamepad` reads them from `G.CONTROLLER.pressed_buttons`,
+  which `Controller:update` empties later in the frame than the mod's hook on `Game:update`, so it sees each press
+  once with no patch or override. It ignores them while the game ignores buttons (`locked`, `locks.frame`, a screen wipe).
+- **Rebuilds.** The game drops the focus from an element that's removed. So `refresh_panel` asks what has it before
+  replacing the box (`panel_focus`) and `restore_focus` gives it to the element with the same `config.id` in
+  the new one. After removing a row it goes to the `x` of the one that has taken its place in the list (else the last),
+  whichever column that's in now, and if none is left, to the nearest button. Every button and
+  popup cell therefore needs an `id`. Opening the editor or the settings goes to its first control, and closing it
+  back to the button that opened it. A focus that wasn't on the panel is never moved, nor is the right stick's pointer.
+- **Moving it.** Only through `Controller:snap_to`, which the controller acts on after the new box's elements
+  have moved into place in the same frame.
+- **Inert buttons.** The game only focuses what has a `button`, or `force_focus`. A button that turns inert while
+  focused (searching, the tab just chosen, Add once added) is given `force_focus`, so the focus stays until it's
+  moved. Cells with a popup always have it (`hover_popups`).
+- **Up and down.** They go to the panel's nearest button that way, and only leave the panel where it has none (`guide`, each
+  time the focus moves). The game's own rule, the nearest thing within 45 degrees, would leave the `+`, the gear and Add out of
+  reach from most rows, and go to a card in the hand that's nearer than a wide button's middle. So the button to go to
+  is given a `focus_args.funnel_to`, with which the game takes it to be right beside the focused one. The nearest can be
+  past a shorter row, so the card builder's rows are numbered (`calculatro_step`, Add's last) and gone
+  through one at a time, passing those with nothing to focus. The tracked list beside them has no numbers, and up and
+  down only go to it from the builder where no numbered row is left that way. The other buttons in other rows get `nav = 'wide'`, which
+  keeps left and right from going to them.
+- **Up to the jokers.** From the panel's top row, up goes to the nearest joker or consumable, however far to the side:
+  `guide_to_cards` makes that card wide while the focus is on that row. Up from the hand keeps the game's 45
+  degrees on purpose, so only the cards roughly under the panel go to it: sending every card there would put the panel
+  between the hand and the jokers, and L3 reaches it from anywhere. The game never focuses a card created while
+  it was paused, such as a joker spawned from a cheat mod's menu.
+- **Prompts.** The left stick's icon is after the title, B's is left of Done and the bumpers' are either side of the tabs, in the controller's style (Xbox,
+  PlayStation or Nintendo) and only while one is used (`widgets.prompt`, from the game's `create_button_binding_pip`).
+  They're cells of the layout. All but B's are as dark as the panel, so they have a light grey tile behind them. The game's own `set_button_pip` draws its icons as separate boxes, which went under the `+`
+  and didn't follow the [animation](#animation). So starting or stopping using a controller rebuilds the panel
+  (`model.gamepad`), but never during a press, which would be lost with its button (`show_prompts`). Of the held
+  buttons that's only A: the game misses the release of a stick or trigger once the mouse is used, so those can stay in
+  `held_buttons`. A drifting stick doesn't count as using a controller: the game then sets `HID.controller` but leaves
+  `HID.mouse` set (`gamepad`).
+- **B is Done, and the bumpers are the editor's tabs, only with the focus on that page** (`page_button_pressed`). Elsewhere they're
+  the game's: B unselects the hand's cards, and the bumpers sell and use a joker or consumable. They aren't bound in the
+  game's registry (`focus_args.button`), as its own Back buttons are, since that works wherever the focus is and the newest
+  binding wins. A selected joker keeps its bindings while the focus is on the panel, so a press used by the panel is also taken
+  out of `pressed_buttons`, or it would sell the joker too. Their icons are drawn only then too, with their room
+  kept (`hide_page_prompts`).
+
+`tests/test_controller.py` covers this with a mocked controller, which doesn't move the focus by itself: what each
+direction reaches needs the game.
 
 ## Best-discard button
 

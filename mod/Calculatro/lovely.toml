@@ -93,6 +93,12 @@ name = "calculatro.anim"
 
 [[patches]]
 [patches.module]
+source = "controller.lua"
+before = "main.lua"
+name = "calculatro.controller"
+
+[[patches]]
+[patches.module]
 source = "odds.lua"
 before = "main.lua"
 name = "calculatro.odds"
